@@ -1,0 +1,24 @@
+name: NearSeva Android Release Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Release Hygiene & Secret/Fixture Scan
+        run: bash scripts/verify_release_hygiene.sh
+      - name: Run Unit & Robolectric Security Tests
+        run: gradle :app:testDebugUnitTest
+      - name: Run Android Lint
+        run: gradle :app:lintDebug
+      - name: Build Debug & Release Smoke Check
+        run: gradle :app:assembleDebug

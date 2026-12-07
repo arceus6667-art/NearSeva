@@ -1,0 +1,792 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+         request.auth.token.email == 'goskillset@gmail.com' &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidBoundedStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidUserAccount(data) {
+      return isValidId(data.userId) &&
+             isValidBoundedString(data.displayName, 1, 120) &&
+             isValidOptionalString(data, 'email', 254) &&
+             isValidOptionalString(data, 'phone', 20) &&
+             (!('phoneVerified' in data) || data.phoneVerified is bool) &&
+             isValidOptionalString(data, 'selectedLocalityId', 128) &&
+             isValidOptionalString(data, 'fcmToken', 512) &&
+             isValidOptionalString(data, 'deletionStatus', 64) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return isValidId(data.uid) &&
+             isValidOptionalString(data, 'email', 254) &&
+             isValidId(data.cityId) &&
+             isValidBoundedStringList(data.opsScopes, 10) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLocality(data) {
+      return isValidId(data.cityId) &&
+             isValidBoundedString(data.slug, 1, 80) &&
+             isValidBoundedString(data.nameEn, 1, 120) &&
+             isValidBoundedString(data.nameMr, 1, 120) &&
+             isValidBoundedString(data.nameHi, 1, 120) &&
+             isValidBoundedString(data.pincode, 6, 10) &&
+             data.serviceable is bool &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategory(data) {
+      return isValidBoundedString(data.slug, 1, 80) &&
+             isValidBoundedString(data.nameEn, 1, 120) &&
+             isValidBoundedString(data.nameMr, 1, 120) &&
+             isValidBoundedString(data.nameHi, 1, 120) &&
+             isValidBoundedString(data.iconKey, 1, 60) &&
+             data.basePricePaise is int && data.basePricePaise >= 0 && data.basePricePaise <= 10000000 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.published is bool &&
+             (!('nonMedicalDisclaimer' in data) || data.nonMedicalDisclaimer is bool);
+    }
+
+    function isValidPublicPartner(data) {
+      return isValidId(data.partnerId) &&
+             isValidBoundedString(data.displayName, 2, 120) &&
+             isValidOptionalString(data, 'bio', 600) &&
+             isValidId(data.cityId) &&
+             isValidId(data.primaryLocalityId) &&
+             isValidBoundedStringList(data.serviceLocalityIds, 25) &&
+             isValidBoundedStringList(data.languages, 10) &&
+             data.hourlyRatePaise is int && data.hourlyRatePaise >= 10000 && data.hourlyRatePaise <= 5000000 &&
+             data.minBillableMinutes is int && data.minBillableMinutes >= 30 && data.minBillableMinutes <= 480 &&
+             isValidBoundedStringList(data.acceptedCategories, 20) &&
+             data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 80 &&
+             data.ratingAvg is number && data.ratingAvg >= 0.0 && data.ratingAvg <= 5.0 &&
+             data.reviewCount is int && data.reviewCount >= 0 &&
+             data.availableNow is bool &&
+             data.published is bool &&
+             data.suspended is bool &&
+             data.verificationStatus in ['draft', 'pending', 'under_review', 'action_required', 'verified', 'rejected', 'approved'] &&
+             isValidBoundedString(data.nextSlotIst, 1, 120) &&
+             isValidOptionalString(data, 'avatarRef', 512) &&
+             (!('approxDistanceKm' in data) || (data.approxDistanceKm is number && data.approxDistanceKm >= 0.0)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPartnerPrivate(data) {
+      return !('aadhaarNumber' in data) &&
+             !('aadhaarOtp' in data) &&
+             isValidId(data.partnerId) &&
+             isValidBoundedString(data.displayName, 1, 120) &&
+             isValidOptionalString(data, 'bio', 600) &&
+             isValidId(data.cityId) &&
+             isValidId(data.primaryLocalityId) &&
+             isValidBoundedStringList(data.serviceLocalityIds, 25) &&
+             isValidBoundedStringList(data.languages, 10) &&
+             data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 80 &&
+             data.hourlyRatePaise is int && data.hourlyRatePaise >= 10000 && data.hourlyRatePaise <= 5000000 &&
+             data.minBillableMinutes is int && data.minBillableMinutes >= 30 && data.minBillableMinutes <= 480 &&
+             isValidBoundedStringList(data.acceptedCategories, 20) &&
+             data.kycStatus in ['draft', 'pending', 'under_review', 'action_required', 'verified', 'rejected'] &&
+             data.idRoute in ['alt_govt_id'] &&
+             data.kycConsentAccepted is bool &&
+             isValidOptionalString(data, 'kycDocRef', 512) &&
+             isValidOptionalString(data, 'opaqueProviderRef', 200) &&
+             isValidOptionalString(data, 'nextActionHint', 400) &&
+             isValidOptionalString(data, 'rejectionReason', 400) &&
+             data.bankStatus in ['pending', 'under_review', 'action_required', 'verified', 'rejected'] &&
+             data.payoutsPaused is bool &&
+             isValidBoundedString(data.maskedBankLabel, 1, 64) &&
+             data.published is bool &&
+             data.suspended is bool &&
+             isValidOptionalString(data, 'suspendedReason', 400) &&
+             data.availableNow is bool &&
+             isValidOptionalString(data, 'avatarRef', 512) &&
+             data.availabilitySlots is list && data.availabilitySlots.size() <= 35 &&
+             data.oneOffSlots is list && data.oneOffSlots.size() <= 60 &&
+             data.serviceRates is list && data.serviceRates.size() <= 30 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPayoutEvent(data) {
+      return isValidId(data.partnerId) &&
+             isValidOptionalString(data, 'bookingId', 128) &&
+             isValidBoundedString(data.eventType, 1, 80) &&
+             data.amountPaise is int && data.amountPaise >= 0 && data.amountPaise <= 100000000 &&
+             isValidOptionalString(data, 'maskedDestination', 64) &&
+             isValidOptionalString(data, 'providerRef', 200) &&
+             isValidOptionalString(data, 'detail', 400) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return isValidId(data.userId) &&
+             isValidBoundedString(data.title, 1, 160) &&
+             isValidBoundedString(data.body, 1, 600) &&
+             isValidBoundedString(data.type, 1, 64) &&
+             isValidOptionalString(data, 'referenceId', 128) &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt) &&
+             (!('updatedAt' in data) || isValidTimestamp(data.updatedAt));
+    }
+
+    function isValidBooking(data) {
+      return isValidBoundedString(data.bookingCode, 4, 40) &&
+             isValidBoundedString(data.bookingToken, 4, 40) &&
+             isValidId(data.customerId) &&
+             isValidId(data.partnerId) &&
+             isValidId(data.cityId) &&
+             isValidId(data.localityId) &&
+             isValidId(data.categoryId) &&
+             isValidBoundedString(data.serviceAddress, 5, 400) &&
+             isValidBoundedString(data.scheduledStartUtc, 10, 64) &&
+             isValidBoundedString(data.scheduledEndUtc, 10, 64) &&
+             data.status in ['requested', 'accepted', 'en_route', 'arrived', 'in_progress', 'completion_requested', 'completed', 'declined', 'expired', 'cancelled', 'disputed'] &&
+             data.urgent is bool &&
+             data.durationMinutes is int && data.durationMinutes >= 30 && data.durationMinutes <= 480 &&
+             data.acceptedRatePaise is int && data.acceptedRatePaise >= 0 &&
+             data.labourAmountPaise is int && data.labourAmountPaise >= 0 &&
+             data.platformFeePaise is int && data.platformFeePaise >= 0 &&
+             data.urgencyFeePaise is int && data.urgencyFeePaise >= 0 &&
+             data.taxAmountPaise is int && data.taxAmountPaise >= 0 &&
+             data.cancellationFeePaise is int && data.cancellationFeePaise >= 0 &&
+             data.quotedPricePaise is int && data.quotedPricePaise >= 0 &&
+             data.quoteVersion is int && data.quoteVersion >= 1 && data.quoteVersion <= 100 &&
+             isValidOptionalString(data, 'acceptanceDeadlineUtc', 64) &&
+             data.enRouteSharingActive is bool &&
+             (!('enRouteLat' in data) || data.enRouteLat is number) &&
+             (!('enRouteLng' in data) || data.enRouteLng is number) &&
+             isValidOptionalString(data, 'enRouteUpdatedAtUtc', 64) &&
+             isValidOptionalString(data, 'notes', 500) &&
+             isValidOptionalString(data, 'otpCodeHash', 128) &&
+             isValidOptionalString(data, 'otpExpiresAtUtc', 64) &&
+             (!('otpAttemptCount' in data) || (data.otpAttemptCount is int && data.otpAttemptCount >= 0 && data.otpAttemptCount <= 10)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBookingEvent(data) {
+      return isValidId(data.bookingId) &&
+             isValidId(data.customerId) &&
+             isValidId(data.partnerId) &&
+             data.actorRole in ['customer', 'partner', 'operations'] &&
+             isValidOptionalString(data, 'fromStatus', 40) &&
+             isValidBoundedString(data.toStatus, 1, 40) &&
+             isValidOptionalString(data, 'note', 400) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPaymentEvent(data) {
+      return isValidId(data.bookingId) &&
+             isValidId(data.customerId) &&
+             isValidId(data.partnerId) &&
+             data.amountPaise is int && data.amountPaise >= 0 &&
+             data.currency in ['INR'] &&
+             isValidBoundedString(data.method, 1, 60) &&
+             isValidBoundedString(data.status, 1, 60) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidQuoteRevision(data) {
+      return isValidId(data.bookingId) &&
+             isValidId(data.customerId) &&
+             isValidId(data.partnerId) &&
+             data.quoteVersion is int && data.quoteVersion >= 2 && data.quoteVersion <= 100 &&
+             data.addedMinutes is int && data.addedMinutes >= 0 && data.addedMinutes <= 480 &&
+             data.addedLabourPaise is int && data.addedLabourPaise >= 0 &&
+             data.materialsPaise is int && data.materialsPaise >= 0 &&
+             isValidBoundedString(data.materialsDescription, 1, 400) &&
+             data.newTotalPaise is int && data.newTotalPaise >= 0 &&
+             data.status in ['pending_customer_approval', 'approved', 'rejected'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBookingReview(data) {
+      return isValidId(data.bookingId) &&
+             isValidId(data.customerId) &&
+             isValidId(data.partnerId) &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             isValidBoundedString(data.comment, 0, 1000) &&
+             data.acceptedContentRules == true &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidDispute(data) {
+      return isValidId(data.bookingId) &&
+             isValidId(data.cityId) &&
+             isValidId(data.reporterId) &&
+             isValidBoundedString(data.reason, 2, 160) &&
+             isValidBoundedString(data.description, 2, 1000) &&
+             data.status in ['open', 'under_review', 'resolved'] &&
+             isValidOptionalString(data, 'resolutionNote', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidContentReport(data) {
+      return isValidId(data.cityId) &&
+             isValidId(data.reporterId) &&
+             data.targetType in ['partner', 'review', 'booking'] &&
+             isValidId(data.targetId) &&
+             isValidBoundedString(data.reason, 2, 160) &&
+             isValidBoundedString(data.details, 0, 1000) &&
+             data.status in ['open', 'reviewed', 'dismissed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditEvent(data) {
+      return isValidId(data.cityId) &&
+             isValidId(data.actorUid) &&
+             isValidBoundedString(data.actorRole, 2, 40) &&
+             isValidBoundedString(data.action, 2, 120) &&
+             isValidBoundedString(data.targetTable, 2, 80) &&
+             isValidOptionalString(data, 'targetId', 128) &&
+             isValidOptionalString(data, 'reason', 500) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function bookingParticipantOnParent(bookingId) {
+      let b = get(/databases/$(database)/documents/bookings/$(bookingId)).data;
+      return b.customerId == request.auth.uid || b.partnerId == request.auth.uid || isAdmin();
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isOwner(userId);
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'phoneVerified', 'selectedLocalityId', 'fcmToken', 'deletionStatus', 'createdAt', 'updatedAt']) &&
+                       isValidUserAccount(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'phoneVerified', 'selectedLocalityId', 'fcmToken', 'deletionStatus', 'updatedAt']);
+      allow delete: if isOwner(userId) || isAdmin();
+
+      match /notifications/{notifId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(notifId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'title', 'body', 'type', 'read', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'body', 'type', 'referenceId', 'read', 'createdAt', 'updatedAt']) &&
+                         isValidNotification(incoming());
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(notifId) &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidNotification(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       incoming().uid == adminUid &&
+                       incoming().keys().hasAll(['uid', 'cityId', 'opsScopes', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'cityId', 'opsScopes', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidAdminRecord(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'cityId', 'opsScopes', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    match /catalog_localities/{localityId} {
+      allow get: if isSignedIn() && isValidId(localityId);
+      allow list: if isSignedIn() && (resource.data.cityId is string);
+      allow create, update: if isAdmin() && isValidId(localityId) && isValidLocality(incoming());
+      allow delete: if isAdmin() && isValidId(localityId);
+    }
+
+    match /catalog_categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId);
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create, update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming());
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /public_partners/{partnerId} {
+      allow get: if isSignedIn() && isValidId(partnerId) && (
+        existing().published == true ||
+        existing().partnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.published == true ||
+        resource.data.partnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(partnerId) &&
+                       incoming().keys().hasAll([
+                         'partnerId', 'displayName', 'cityId', 'primaryLocalityId',
+                         'serviceLocalityIds', 'languages', 'hourlyRatePaise',
+                         'minBillableMinutes', 'acceptedCategories', 'experienceYears',
+                         'ratingAvg', 'reviewCount', 'availableNow', 'published',
+                         'suspended', 'verificationStatus', 'nextSlotIst', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'partnerId', 'displayName', 'bio', 'cityId', 'primaryLocalityId',
+                         'serviceLocalityIds', 'languages', 'hourlyRatePaise',
+                         'minBillableMinutes', 'acceptedCategories', 'experienceYears',
+                         'ratingAvg', 'reviewCount', 'availableNow', 'published',
+                         'suspended', 'verificationStatus', 'nextSlotIst', 'avatarRef',
+                         'approxDistanceKm', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPublicPartner(incoming()) && (
+                         isAdmin() || (
+                           request.auth.uid == partnerId &&
+                           incoming().partnerId == request.auth.uid &&
+                           incoming().published == false &&
+                           incoming().suspended == false &&
+                           incoming().verificationStatus in ['draft', 'pending', 'under_review'] &&
+                           incoming().ratingAvg == 0.0 &&
+                           incoming().reviewCount == 0
+                         )
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(partnerId) &&
+                       isValidPublicPartner(incoming()) &&
+                       incoming().partnerId == existing().partnerId &&
+                       incoming().cityId == existing().cityId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           request.auth.uid == partnerId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'displayName', 'bio', 'primaryLocalityId', 'serviceLocalityIds',
+                             'languages', 'hourlyRatePaise', 'minBillableMinutes',
+                             'acceptedCategories', 'experienceYears', 'availableNow',
+                             'nextSlotIst', 'avatarRef', 'updatedAt'
+                           ])
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(partnerId);
+    }
+
+    match /partner_private/{partnerId} {
+      allow get: if isSignedIn() && isValidId(partnerId) && (isOwner(partnerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.partnerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(partnerId) &&
+                       incoming().keys().hasAll([
+                         'partnerId', 'displayName', 'cityId', 'primaryLocalityId',
+                         'serviceLocalityIds', 'languages', 'experienceYears',
+                         'hourlyRatePaise', 'minBillableMinutes', 'acceptedCategories',
+                         'kycStatus', 'idRoute', 'kycConsentAccepted', 'bankStatus',
+                         'payoutsPaused', 'maskedBankLabel', 'published', 'suspended',
+                         'availableNow', 'availabilitySlots', 'oneOffSlots',
+                         'serviceRates', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'partnerId', 'displayName', 'bio', 'cityId', 'primaryLocalityId',
+                         'serviceLocalityIds', 'languages', 'experienceYears',
+                         'hourlyRatePaise', 'minBillableMinutes', 'acceptedCategories',
+                         'kycStatus', 'idRoute', 'kycConsentAccepted', 'kycDocRef',
+                         'opaqueProviderRef', 'nextActionHint', 'rejectionReason',
+                         'bankStatus', 'payoutsPaused', 'maskedBankLabel', 'published',
+                         'suspended', 'suspendedReason', 'availableNow', 'avatarRef',
+                         'availabilitySlots', 'oneOffSlots', 'serviceRates',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPartnerPrivate(incoming()) && (
+                         isAdmin() || (
+                           isOwner(partnerId) &&
+                           incoming().partnerId == request.auth.uid &&
+                           incoming().kycStatus in ['draft', 'under_review'] &&
+                           incoming().bankStatus == 'pending' &&
+                           incoming().payoutsPaused == true &&
+                           incoming().published == false &&
+                           incoming().suspended == false
+                         )
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(partnerId) &&
+                       isValidPartnerPrivate(incoming()) &&
+                       incoming().partnerId == existing().partnerId &&
+                       incoming().cityId == existing().cityId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'kycStatus', 'bankStatus', 'payoutsPaused', 'published',
+                           'suspended', 'suspendedReason', 'nextActionHint',
+                           'rejectionReason', 'opaqueProviderRef', 'updatedAt'
+                         ])) ||
+                         (
+                           isOwner(partnerId) &&
+                           (incoming().kycStatus == existing().kycStatus || incoming().kycStatus in ['draft', 'under_review']) &&
+                           (incoming().bankStatus == existing().bankStatus || incoming().bankStatus == 'pending') &&
+                           (incoming().bankStatus != 'pending' || incoming().payoutsPaused == true) &&
+                           incoming().payoutsPaused == (incoming().bankStatus != 'verified' ? true : existing().payoutsPaused) &&
+                           incoming().published == existing().published &&
+                           incoming().suspended == existing().suspended &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'displayName', 'bio', 'primaryLocalityId', 'serviceLocalityIds',
+                             'languages', 'experienceYears', 'hourlyRatePaise',
+                             'minBillableMinutes', 'acceptedCategories', 'availableNow',
+                             'avatarRef', 'kycConsentAccepted', 'idRoute', 'kycDocRef',
+                             'kycStatus', 'maskedBankLabel', 'bankStatus', 'payoutsPaused',
+                             'nextActionHint', 'availabilitySlots', 'oneOffSlots',
+                             'serviceRates', 'updatedAt'
+                           ])
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(partnerId);
+
+      match /payout_events/{eventId} {
+        allow get: if isSignedIn() && isValidId(partnerId) && isValidId(eventId) && (isOwner(partnerId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(partnerId) && (isOwner(partnerId) || isAdmin());
+        allow create: if isSignedIn() &&
+                         isValidId(partnerId) &&
+                         isValidId(eventId) &&
+                         incoming().partnerId == partnerId &&
+                         isValidPayoutEvent(incoming()) && (
+                           isAdmin() ||
+                           (isOwner(partnerId) && incoming().eventType in ['bank_verification_requested', 'bank_account_change_requested'])
+                         );
+        allow update, delete: if false;
+      }
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (
+        existing().customerId == request.auth.uid ||
+        existing().partnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.partnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       incoming().keys().hasAll([
+                         'bookingCode', 'bookingToken', 'customerId', 'partnerId',
+                         'cityId', 'localityId', 'categoryId', 'serviceAddress',
+                         'scheduledStartUtc', 'scheduledEndUtc', 'status', 'urgent',
+                         'durationMinutes', 'acceptedRatePaise', 'labourAmountPaise',
+                         'platformFeePaise', 'urgencyFeePaise', 'taxAmountPaise',
+                         'cancellationFeePaise', 'quotedPricePaise', 'quoteVersion',
+                         'enRouteSharingActive', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'bookingCode', 'bookingToken', 'customerId', 'partnerId',
+                         'cityId', 'localityId', 'categoryId', 'serviceAddress',
+                         'scheduledStartUtc', 'scheduledEndUtc', 'status', 'urgent',
+                         'durationMinutes', 'acceptedRatePaise', 'labourAmountPaise',
+                         'platformFeePaise', 'urgencyFeePaise', 'taxAmountPaise',
+                         'cancellationFeePaise', 'quotedPricePaise', 'quoteVersion',
+                         'acceptanceDeadlineUtc', 'enRouteSharingActive', 'enRouteLat',
+                         'enRouteLng', 'enRouteUpdatedAtUtc', 'notes', 'otpCodeHash',
+                         'otpExpiresAtUtc', 'otpAttemptCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().customerId == request.auth.uid &&
+                       incoming().partnerId != request.auth.uid &&
+                       incoming().status == 'requested' &&
+                       incoming().quoteVersion == 1 &&
+                       isValidBooking(incoming()) &&
+                       exists(/databases/$(database)/documents/public_partners/$(incoming().partnerId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       isValidBooking(incoming()) &&
+                       incoming().customerId == existing().customerId &&
+                       incoming().partnerId == existing().partnerId &&
+                       incoming().cityId == existing().cityId &&
+                       incoming().localityId == existing().localityId &&
+                       incoming().categoryId == existing().categoryId &&
+                       incoming().bookingCode == existing().bookingCode &&
+                       incoming().bookingToken == existing().bookingToken &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() || (
+                           !(existing().status in ['declined', 'expired', 'cancelled']) && (
+                             // Action: Customer cancels active pre-work booking
+                             (
+                               request.auth.uid == existing().customerId &&
+                               existing().status in ['requested', 'accepted', 'en_route', 'arrived'] &&
+                               incoming().status == 'cancelled' &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellationFeePaise', 'enRouteSharingActive', 'updatedAt'])
+                             ) ||
+                             // Action: Customer confirms completion
+                             (
+                               request.auth.uid == existing().customerId &&
+                               existing().status == 'completion_requested' &&
+                               incoming().status == 'completed' &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                             ) ||
+                             // Action: Customer raises dispute
+                             (
+                               request.auth.uid == existing().customerId &&
+                               existing().status in ['in_progress', 'completion_requested', 'completed'] &&
+                               incoming().status == 'disputed' &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                             ) ||
+                             // Action: Customer issues Job-Start OTP challenge
+                             (
+                               request.auth.uid == existing().customerId &&
+                               existing().status in ['accepted', 'en_route', 'arrived'] &&
+                               incoming().status == existing().status &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['otpCodeHash', 'otpExpiresAtUtc', 'otpAttemptCount', 'updatedAt'])
+                             ) ||
+                             // Action: Customer approves revised quote
+                             (
+                               request.auth.uid == existing().customerId &&
+                               incoming().quoteVersion == existing().quoteVersion + 1 &&
+                               incoming().status == existing().status &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['quotedPricePaise', 'quoteVersion', 'updatedAt'])
+                             ) ||
+                             // Action: Partner advances workflow state / en-route / OTP attempt
+                             (
+                               request.auth.uid == existing().partnerId &&
+                               existing().status != 'completed' &&
+                               (
+                                 (existing().status == 'requested' && incoming().status in ['accepted', 'declined']) ||
+                                 (existing().status == 'accepted' && incoming().status in ['en_route', 'cancelled']) ||
+                                 (existing().status == 'en_route' && incoming().status in ['en_route', 'arrived', 'cancelled']) ||
+                                 (existing().status == 'arrived' && incoming().status in ['arrived', 'in_progress', 'cancelled']) ||
+                                 (existing().status == 'in_progress' && incoming().status in ['completion_requested', 'disputed'])
+                               ) &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'cancellationFeePaise', 'enRouteSharingActive',
+                                 'enRouteLat', 'enRouteLng', 'enRouteUpdatedAtUtc',
+                                 'otpAttemptCount', 'updatedAt'
+                               ])
+                             )
+                           )
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(bookingId);
+
+      match /events/{eventId} {
+        allow get: if isSignedIn() && isValidId(bookingId) && isValidId(eventId) && (
+          existing().customerId == request.auth.uid ||
+          existing().partnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow list: if isSignedIn() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.partnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(bookingId) &&
+                         isValidId(eventId) &&
+                         incoming().bookingId == bookingId &&
+                         isValidBookingEvent(incoming()) &&
+                         bookingParticipantOnParent(bookingId);
+        allow update, delete: if false;
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isSignedIn() && isValidId(bookingId) && isValidId(paymentId) && (
+          existing().customerId == request.auth.uid ||
+          existing().partnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow list: if isSignedIn() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.partnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(bookingId) &&
+                         isValidId(paymentId) &&
+                         incoming().bookingId == bookingId &&
+                         isValidPaymentEvent(incoming()) &&
+                         bookingParticipantOnParent(bookingId);
+        allow update: if isAdmin() && isValidId(bookingId) && isValidId(paymentId) && isValidPaymentEvent(incoming());
+        allow delete: if false;
+      }
+
+      match /quote_revisions/{revisionId} {
+        allow get: if isSignedIn() && isValidId(bookingId) && isValidId(revisionId) && (
+          existing().customerId == request.auth.uid ||
+          existing().partnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow list: if isSignedIn() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.partnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(bookingId) &&
+                         isValidId(revisionId) &&
+                         incoming().bookingId == bookingId &&
+                         incoming().partnerId == request.auth.uid &&
+                         incoming().status == 'pending_customer_approval' &&
+                         isValidQuoteRevision(incoming()) &&
+                         bookingParticipantOnParent(bookingId);
+        allow update: if isSignedIn() &&
+                         isValidId(bookingId) &&
+                         isValidId(revisionId) &&
+                         isValidQuoteRevision(incoming()) &&
+                         incoming().bookingId == existing().bookingId &&
+                         incoming().customerId == existing().customerId &&
+                         incoming().partnerId == existing().partnerId &&
+                         incoming().createdAt == existing().createdAt && (
+                           isAdmin() || (
+                             request.auth.uid == existing().customerId &&
+                             existing().status == 'pending_customer_approval' &&
+                             incoming().status in ['approved', 'rejected'] &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                           )
+                         );
+        allow delete: if false;
+      }
+
+      match /reviews/{reviewId} {
+        allow get: if isSignedIn() && isValidId(bookingId) && isValidId(reviewId) && (
+          existing().customerId == request.auth.uid ||
+          existing().partnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow list: if isSignedIn() && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.partnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if isSignedIn() &&
+                         isValidId(bookingId) &&
+                         isValidId(reviewId) &&
+                         incoming().bookingId == bookingId &&
+                         incoming().customerId == request.auth.uid &&
+                         isValidBookingReview(incoming()) &&
+                         get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId == request.auth.uid &&
+                         get(/databases/$(database)/documents/bookings/$(bookingId)).data.status == 'completed';
+        allow update, delete: if isAdmin() && isValidId(bookingId) && isValidId(reviewId);
+      }
+    }
+
+    match /disputes/{disputeId} {
+      allow get: if isSignedIn() && isValidId(disputeId) && (
+        existing().reporterId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.reporterId == request.auth.uid || isAdmin()
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(disputeId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       isValidDispute(incoming()) &&
+                       bookingParticipantOnParent(incoming().bookingId);
+      allow update: if isAdmin() &&
+                       isValidId(disputeId) &&
+                       isValidDispute(incoming()) &&
+                       incoming().bookingId == existing().bookingId &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /content_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (
+        existing().reporterId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.reporterId == request.auth.uid || isAdmin()
+      );
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       isValidContentReport(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(reportId) &&
+                       isValidContentReport(incoming()) &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /audit_events/{eventId} {
+      allow get: if isAdmin() && isValidId(eventId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(eventId) &&
+                       incoming().actorUid == request.auth.uid &&
+                       isValidAuditEvent(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

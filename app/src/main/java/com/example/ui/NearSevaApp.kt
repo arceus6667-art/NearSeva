@@ -1,0 +1,521 @@
+package com.example.ui
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Work
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.R
+import com.example.core.LocationHelper
+import com.example.core.Workspace
+import com.example.data.model.ApprovedReferenceCatalog
+import com.example.data.model.PublicPartner
+import com.example.data.model.ServiceCategory
+import com.example.data.model.UiState
+import com.example.notifications.FcmTokenSync
+import com.example.ui.components.EnvironmentBanner
+import com.example.ui.components.PermissionDeniedCard
+import com.example.ui.screens.BookingCreateSheet
+import com.example.ui.screens.BookingDetailScreen
+import com.example.ui.screens.CustomerBookingsScreen
+import com.example.ui.screens.CustomerHomeScreen
+import com.example.ui.screens.CustomerProfileScreen
+import com.example.ui.screens.MfaChallengeScreen
+import com.example.ui.screens.OperationsPortalScreen
+import com.example.ui.screens.PartnerAvailabilityScreen
+import com.example.ui.screens.PartnerEarningsScreen
+import com.example.ui.screens.PartnerInboxScreen
+import com.example.ui.screens.PartnerJobsScreen
+import com.example.ui.screens.PartnerOnboardingSheet
+import com.example.ui.screens.PartnerProfileScreen
+import com.example.ui.screens.SignInScreen
+import com.example.ui.screens.SupportAndLegalScreen
+import com.example.ui.theme.MintPrimary
+import com.example.ui.theme.PureWhite
+import com.example.ui.viewmodel.NearSevaViewModel
+
+private object PortalRoutes {
+    const val CUSTOMER_HOME = "customer_home"
+    const val CUSTOMER_BOOKINGS = "customer_bookings"
+    const val CUSTOMER_PROFILE = "customer_profile"
+    const val PARTNER_JOBS = "partner_jobs"
+    const val PARTNER_AVAILABILITY = "partner_availability"
+    const val PARTNER_EARNINGS = "partner_earnings"
+    const val PARTNER_INBOX = "partner_inbox"
+    const val PARTNER_PROFILE = "partner_profile"
+    const val OPERATIONS_ROOT = "operations_root"
+}
+
+private data class NavDestinationItem(
+    val route: String,
+    val labelRes: Int,
+    val icon: ImageVector,
+    val testTag: String,
+)
+
+@Composable
+fun NearSevaApp(viewModel: NearSevaViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var pendingBookingTarget by remember { mutableStateOf<Pair<PublicPartner, ServiceCategory>?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            FcmTokenSync.syncIfFirebaseConfigured(context) { token ->
+                viewModel.registerFcmToken(token)
+            }
+        }
+    }
+
+    val coarseLocationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            viewModel.applyApproxLocation(LocationHelper.getLastApproximateLocation(context))
+        } else {
+            viewModel.applyApproxLocation(null)
+        }
+    }
+
+    LaunchedEffect(state.actionBannerMessage) {
+        val msg = state.actionBannerMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearBanner()
+        }
+    }
+
+    LaunchedEffect(state.session.isAuthenticated) {
+        if (state.session.isAuthenticated) {
+            FcmTokenSync.syncIfFirebaseConfigured(context) { token ->
+                viewModel.registerFcmToken(token)
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        EnvironmentBanner(state.envConfig)
+
+        when {
+            state.showSupportAndLegalSheet -> {
+                BackHandler { viewModel.closeSupportAndLegal() }
+                SupportAndLegalScreen(
+                    session = state.session,
+                    onBack = viewModel::closeSupportAndLegal,
+                    onSubmitTicket = viewModel::submitSupportTicket,
+                    onRequestDeletion = viewModel::requestAccountDeletion,
+                )
+            }
+            state.showMfaScreen -> {
+                BackHandler { viewModel.signOut() }
+                MfaChallengeScreen(
+                    authBusy = state.authBusy,
+                    authMessage = state.authMessage,
+                    onVerifyMfa = viewModel::verifyStaffMfa,
+                    onSignOut = viewModel::signOut,
+                )
+            }
+            state.showSignInScreen -> {
+                BackHandler { viewModel.continueAsGuest() }
+                SignInScreen(
+                    language = state.language,
+                    otpSentToPhone = state.otpSentToPhone,
+                    authBusy = state.authBusy,
+                    authMessage = state.authMessage,
+                    onSelectLanguage = viewModel::setLanguage,
+                    onSendOtp = viewModel::sendOtp,
+                    onVerifyOtp = viewModel::verifyOtp,
+                    onResetOtpPhone = viewModel::resetOtpPhone,
+                    onEmailSignIn = viewModel::signInEmail,
+                    onCustomerEmailSignUp = viewModel::signUpCustomerEmail,
+                    onJoinAsPartnerClick = viewModel::openJoinAsPartner,
+                    onBrowseGuestClick = viewModel::continueAsGuest,
+                    onSupportClick = viewModel::openSupportAndLegal,
+                )
+            }
+            else -> {
+                val navController = rememberNavController()
+                val backStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = backStackEntry?.destination?.route
+
+                val navItems = remember(state.activeWorkspace) {
+                    when (state.activeWorkspace) {
+                        Workspace.CUSTOMER -> listOf(
+                            NavDestinationItem(PortalRoutes.CUSTOMER_HOME, R.string.nav_home, Icons.Rounded.Home, "nav_customer_home"),
+                            NavDestinationItem(PortalRoutes.CUSTOMER_BOOKINGS, R.string.nav_bookings, Icons.Rounded.CalendarMonth, "nav_customer_bookings"),
+                            NavDestinationItem(PortalRoutes.CUSTOMER_PROFILE, R.string.nav_profile, Icons.Rounded.Person, "nav_customer_profile"),
+                        )
+                        Workspace.PARTNER -> listOf(
+                            NavDestinationItem(PortalRoutes.PARTNER_JOBS, R.string.nav_jobs, Icons.Rounded.Work, "nav_partner_jobs"),
+                            NavDestinationItem(PortalRoutes.PARTNER_AVAILABILITY, R.string.nav_availability, Icons.Rounded.Schedule, "nav_partner_availability"),
+                            NavDestinationItem(PortalRoutes.PARTNER_EARNINGS, R.string.nav_earnings, Icons.Rounded.AccountBalanceWallet, "nav_partner_earnings"),
+                            NavDestinationItem(PortalRoutes.PARTNER_INBOX, R.string.nav_inbox, Icons.Rounded.Notifications, "nav_partner_inbox"),
+                            NavDestinationItem(PortalRoutes.PARTNER_PROFILE, R.string.nav_profile, Icons.Rounded.Person, "nav_partner_profile"),
+                        )
+                        Workspace.OPERATIONS -> listOf(
+                            NavDestinationItem(PortalRoutes.OPERATIONS_ROOT, R.string.nav_operations, Icons.Rounded.AdminPanelSettings, "nav_operations"),
+                        )
+                    }
+                }
+
+                LaunchedEffect(state.activeWorkspace, currentRoute) {
+                    val targetRoute = navItems.first().route
+                    if (currentRoute != null && navItems.none { it.route == currentRoute }) {
+                        navController.navigate(targetRoute) {
+                            popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+
+                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                    val isWideScreen = maxWidth >= 680.dp
+
+                    Scaffold(
+                        contentWindowInsets = WindowInsets.safeDrawing,
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        bottomBar = {
+                            if (!isWideScreen && state.selectedBooking == null && navItems.size > 1) {
+                                NavigationBar(containerColor = PureWhite) {
+                                    navItems.forEach { item ->
+                                        NavigationBarItem(
+                                            selected = currentRoute == item.route,
+                                            onClick = {
+                                                navController.navigate(item.route) {
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            },
+                                            icon = { Icon(item.icon, contentDescription = stringResource(item.labelRes)) },
+                                            label = { Text(stringResource(item.labelRes)) },
+                                            modifier = Modifier.testTag(item.testTag),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    ) { innerPadding ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                        ) {
+                            if (isWideScreen && state.selectedBooking == null && navItems.size > 1) {
+                                NavigationRail(containerColor = PureWhite) {
+                                    navItems.forEach { item ->
+                                        NavigationRailItem(
+                                            selected = currentRoute == item.route,
+                                            onClick = {
+                                                navController.navigate(item.route) {
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            },
+                                            icon = { Icon(item.icon, contentDescription = stringResource(item.labelRes), tint = MintPrimary) },
+                                            label = { Text(stringResource(item.labelRes)) },
+                                            modifier = Modifier.testTag(item.testTag),
+                                        )
+                                    }
+                                }
+                            }
+
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (state.permissionDeniedBanner != null) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        PermissionDeniedCard(
+                                            reason = state.permissionDeniedBanner,
+                                            onBack = viewModel::clearBanner,
+                                        )
+                                    }
+                                } else if (state.selectedBooking != null) {
+                                    val booking = state.selectedBooking!!
+                                    BackHandler { viewModel.closeBookingDetail() }
+                                    BookingDetailScreen(
+                                        booking = booking,
+                                        events = state.selectedBookingEvents,
+                                        payments = state.selectedBookingPayments,
+                                        quoteRevisions = state.selectedBookingRevisions,
+                                        customerJobOtp = state.customerJobStartOtp,
+                                        onBack = viewModel::closeBookingDetail,
+                                        onRequestJobOtp = { viewModel.requestCustomerJobOtp(booking.id) },
+                                        onRespondRevision = { revId, approve ->
+                                            viewModel.respondToQuoteRevision(booking.id, revId, approve)
+                                        },
+                                        onConfirmCompletion = {
+                                            viewModel.transitionBookingStatus(booking.id, "completed", "Confirmed by customer")
+                                        },
+                                        onCancelBooking = {
+                                            viewModel.transitionBookingStatus(booking.id, "cancelled", "Cancelled by customer")
+                                        },
+                                        onRaiseDispute = {
+                                            viewModel.transitionBookingStatus(booking.id, "disputed", "Customer raised issue")
+                                        },
+                                        onSubmitReview = { rating, comment, acceptedRules ->
+                                            viewModel.submitBookingReview(booking.id, rating, comment, acceptedRules)
+                                        },
+                                        onOpenSupport = viewModel::openSupportAndLegal,
+                                    )
+                                } else {
+                                    NavHost(
+                                        navController = navController,
+                                        startDestination = PortalRoutes.CUSTOMER_HOME,
+                                    ) {
+                                        composable(PortalRoutes.CUSTOMER_HOME) {
+                                            CustomerHomeScreen(
+                                                language = state.language,
+                                                session = state.session,
+                                                selectedLocalityId = state.selectedLocalityId,
+                                                selectedCategoryId = state.selectedCategoryId,
+                                                searchQuery = state.searchQuery,
+                                                sortBySoonest = state.sortBySoonest,
+                                                serviceabilityNotice = state.serviceabilityNotice,
+                                                blockedPartnerIds = state.blockedPartnerIds,
+                                                catalogState = state.catalogState,
+                                                onSelectLocality = viewModel::selectLocality,
+                                                onCheckManualLocality = viewModel::checkManualLocalityInput,
+                                                onRequestApproxLocation = {
+                                                    if (LocationHelper.hasCoarseLocationPermission(context)) {
+                                                        viewModel.applyApproxLocation(LocationHelper.getLastApproximateLocation(context))
+                                                    } else {
+                                                        coarseLocationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                                    }
+                                                },
+                                                onSelectCategory = viewModel::selectCategory,
+                                                onToggleSoonest = viewModel::toggleSoonestFilter,
+                                                onSearchChange = viewModel::updateSearchQuery,
+                                                onRetryCatalog = viewModel::refreshPublicCatalog,
+                                                onBookPartner = { partner, category ->
+                                                    if (!state.session.isAuthenticated) {
+                                                        viewModel.openSignIn()
+                                                    } else {
+                                                        pendingBookingTarget = partner to category
+                                                    }
+                                                },
+                                                onBlockPartner = viewModel::blockPartner,
+                                                onReportPartner = { partnerId ->
+                                                    viewModel.reportContent("partner", partnerId, "Reported from profile")
+                                                },
+                                                onSignInClick = viewModel::openSignIn,
+                                                onJoinAsPartner = viewModel::openJoinAsPartner,
+                                                onSwitchWorkspace = viewModel::switchWorkspace,
+                                            )
+                                        }
+                                        composable(PortalRoutes.CUSTOMER_BOOKINGS) {
+                                            CustomerBookingsScreen(
+                                                session = state.session,
+                                                bookingsState = state.bookingsState,
+                                                onRetry = viewModel::refreshActiveWorkspaceData,
+                                                onSignInClick = viewModel::openSignIn,
+                                                onOpenBooking = viewModel::openBookingDetail,
+                                            )
+                                        }
+                                        composable(PortalRoutes.CUSTOMER_PROFILE) {
+                                            CustomerProfileScreen(
+                                                language = state.language,
+                                                session = state.session,
+                                                activeWorkspace = state.activeWorkspace,
+                                                onSelectLanguage = viewModel::setLanguage,
+                                                onSwitchWorkspace = viewModel::switchWorkspace,
+                                                onJoinAsPartner = viewModel::openJoinAsPartner,
+                                                onRequestNotifications = {
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                    } else {
+                                                        FcmTokenSync.syncIfFirebaseConfigured(context) { token ->
+                                                            viewModel.registerFcmToken(token)
+                                                        }
+                                                    }
+                                                },
+                                                onOpenSupportAndLegal = viewModel::openSupportAndLegal,
+                                                onSignInClick = viewModel::openSignIn,
+                                                onSignOut = viewModel::signOut,
+                                            )
+                                        }
+                                        composable(PortalRoutes.PARTNER_JOBS) {
+                                            PartnerJobsScreen(
+                                                partnerState = state.partnerState,
+                                                onRetry = viewModel::refreshActiveWorkspaceData,
+                                                onTransitionJob = { bookingId, toStatus ->
+                                                    viewModel.transitionBookingStatus(bookingId, toStatus)
+                                                },
+                                                onVerifyJobOtp = viewModel::verifyPartnerJobOtp,
+                                                onShareEnRouteLocation = { bookingId ->
+                                                    val loc = LocationHelper.getLastApproximateLocation(context)
+                                                    viewModel.updateEnRouteLocation(bookingId, true, loc?.lat, loc?.lng)
+                                                },
+                                                onProposeQuoteRevision = viewModel::proposeQuoteRevision,
+                                            )
+                                        }
+                                        composable(PortalRoutes.PARTNER_AVAILABILITY) {
+                                            PartnerAvailabilityScreen(
+                                                language = state.language,
+                                                partnerState = state.partnerState,
+                                                onRetry = viewModel::refreshActiveWorkspaceData,
+                                                onSaveScheduleAndRates = { displayName, bio, primaryLocId, localityIds, rates, weekly, oneOff ->
+                                                    viewModel.submitPartnerOnboarding(
+                                                        displayName = displayName,
+                                                        bio = bio,
+                                                        submitForReview = false,
+                                                        primaryLocalityId = primaryLocId,
+                                                        serviceLocalityIds = localityIds,
+                                                        serviceRates = rates,
+                                                        weeklyAvailability = weekly,
+                                                        oneOffOverrides = oneOff,
+                                                        closeModalOnSuccess = false,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        composable(PortalRoutes.PARTNER_EARNINGS) {
+                                            PartnerEarningsScreen(
+                                                partnerState = state.partnerState,
+                                                onRetry = viewModel::refreshActiveWorkspaceData,
+                                                onInitiateBankOnboarding = viewModel::initiateBankOnboarding,
+                                            )
+                                        }
+                                        composable(PortalRoutes.PARTNER_INBOX) {
+                                            PartnerInboxScreen(
+                                                partnerState = state.partnerState,
+                                                onRetry = viewModel::refreshActiveWorkspaceData,
+                                            )
+                                        }
+                                        composable(PortalRoutes.PARTNER_PROFILE) {
+                                            PartnerProfileScreen(
+                                                language = state.language,
+                                                session = state.session,
+                                                activeWorkspace = state.activeWorkspace,
+                                                partnerState = state.partnerState,
+                                                uploadedKycPath = state.uploadedKycPath,
+                                                uploadedAvatarPath = state.uploadedAvatarPath,
+                                                kycConsentAccepted = state.kycConsentAccepted,
+                                                onSelectLanguage = viewModel::setLanguage,
+                                                onSwitchWorkspace = viewModel::switchWorkspace,
+                                                onUploadAvatarUri = viewModel::uploadPartnerAvatar,
+                                                onUploadKycUri = viewModel::uploadKycPhoto,
+                                                onSubmitKycConsent = viewModel::submitKycWithConsent,
+                                                onInitiateBankOnboarding = viewModel::initiateBankOnboarding,
+                                                onSubmitOnboarding = { displayName, bio, submitForReview, primaryLocId, localityIds, expYears, languages, rates ->
+                                                    viewModel.submitPartnerOnboarding(
+                                                        displayName = displayName,
+                                                        bio = bio,
+                                                        submitForReview = submitForReview,
+                                                        primaryLocalityId = primaryLocId,
+                                                        serviceLocalityIds = localityIds,
+                                                        experienceYears = expYears,
+                                                        languages = languages,
+                                                        serviceRates = rates,
+                                                    )
+                                                },
+                                                onOpenSupportAndLegal = viewModel::openSupportAndLegal,
+                                                onSignOut = viewModel::signOut,
+                                            )
+                                        }
+                                        composable(PortalRoutes.OPERATIONS_ROOT) {
+                                            OperationsPortalScreen(
+                                                language = state.language,
+                                                session = state.session,
+                                                activeWorkspace = state.activeWorkspace,
+                                                operationsState = state.operationsState,
+                                                onRetry = viewModel::refreshActiveWorkspaceData,
+                                                onSwitchWorkspace = viewModel::switchWorkspace,
+                                                onAction = viewModel::runOperationsAction,
+                                                onSignOut = viewModel::signOut,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pendingBookingTarget?.let { (partner, category) ->
+        val catalog = (state.catalogState as? UiState.Success)?.data
+        val localities = catalog?.localities ?: ApprovedReferenceCatalog.shirpurLocalities
+        val locality = localities.firstOrNull { it.id == state.selectedLocalityId } ?: localities.first()
+        val categories = catalog?.categories ?: ApprovedReferenceCatalog.publishedCategories
+
+        BookingCreateSheet(
+            language = state.language,
+            partner = partner,
+            initialCategory = category,
+            categories = categories,
+            locality = locality,
+            onDismiss = { pendingBookingTarget = null },
+            onConfirmBooking = { categoryId, address, slotUtcIso, durationMins, isUrgent, idempotencyKey, notes ->
+                viewModel.createBooking(
+                    partner = partner,
+                    categoryId = categoryId,
+                    address = address,
+                    slotUtcIso = slotUtcIso,
+                    durationMinutes = durationMins,
+                    isUrgent = isUrgent,
+                    idempotencyKey = idempotencyKey,
+                    notes = notes,
+                ) {
+                    pendingBookingTarget = null
+                }
+            },
+        )
+    }
+
+    if (state.showPartnerOnboardingModal) {
+        PartnerOnboardingSheet(
+            uploadedKycPath = state.uploadedKycPath,
+            onDismiss = viewModel::closeJoinAsPartner,
+            onUploadKycUri = viewModel::uploadKycPhoto,
+            onSubmitKycConsent = viewModel::submitKycWithConsent,
+            onSubmitOnboarding = viewModel::submitPartnerOnboarding,
+        )
+    }
+}

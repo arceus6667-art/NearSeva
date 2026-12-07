@@ -1,0 +1,422 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user session preferences and account deletion state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Display name from Google Sign-In or user profile." },
+        "email": { "type": "string", "description": "Verified email address." },
+        "phone": { "type": "string", "description": "Optional +91 mobile number." },
+        "phoneVerified": { "type": "boolean", "description": "Whether phone verification is complete." },
+        "selectedLocalityId": { "type": "string", "description": "Last selected Shirpur locality ID." },
+        "fcmToken": { "type": "string", "description": "Registered Firebase Cloud Messaging token." },
+        "deletionStatus": { "type": "string", "description": "Account deletion request status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Provisioned Shirpur Operations staff privileges.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Staff user UID." },
+        "email": { "type": "string", "description": "Staff Google account email." },
+        "cityId": { "type": "string", "description": "Authorized city ID scope." },
+        "opsScopes": { "type": "array", "description": "Granted Operations scopes." },
+        "active": { "type": "boolean", "description": "Whether staff account is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["uid", "cityId", "opsScopes", "active", "createdAt", "updatedAt"]
+    },
+    "CatalogLocality": {
+      "title": "CatalogLocality",
+      "description": "Serviceable locality inside Shirpur (425405).",
+      "type": "object",
+      "properties": {
+        "cityId": { "type": "string" },
+        "slug": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "nameMr": { "type": "string" },
+        "nameHi": { "type": "string" },
+        "pincode": { "type": "string" },
+        "serviceable": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cityId", "slug", "nameEn", "nameMr", "nameHi", "pincode", "serviceable", "updatedAt"]
+    },
+    "CatalogCategory": {
+      "title": "CatalogCategory",
+      "description": "Published NearSeva home-service category.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string" },
+        "nameEn": { "type": "string" },
+        "nameMr": { "type": "string" },
+        "nameHi": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "basePricePaise": { "type": "integer" },
+        "sortOrder": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "nonMedicalDisclaimer": { "type": "boolean" }
+      },
+      "required": ["slug", "nameEn", "nameMr", "nameHi", "iconKey", "basePricePaise", "sortOrder", "published"]
+    },
+    "PublicPartner": {
+      "title": "PublicPartner",
+      "description": "Sanitized public partner listing in Shirpur without PII.",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "bio": { "type": "string" },
+        "cityId": { "type": "string" },
+        "primaryLocalityId": { "type": "string" },
+        "serviceLocalityIds": { "type": "array" },
+        "languages": { "type": "array" },
+        "hourlyRatePaise": { "type": "integer" },
+        "minBillableMinutes": { "type": "integer" },
+        "acceptedCategories": { "type": "array" },
+        "experienceYears": { "type": "integer" },
+        "ratingAvg": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "availableNow": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "suspended": { "type": "boolean" },
+        "verificationStatus": { "type": "string" },
+        "nextSlotIst": { "type": "string" },
+        "avatarRef": { "type": "string" },
+        "approxDistanceKm": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "partnerId", "displayName", "cityId", "primaryLocalityId",
+        "serviceLocalityIds", "languages", "hourlyRatePaise",
+        "minBillableMinutes", "acceptedCategories", "experienceYears",
+        "ratingAvg", "reviewCount", "availableNow", "published",
+        "suspended", "verificationStatus", "nextSlotIst", "createdAt", "updatedAt"
+      ]
+    },
+    "PartnerPrivateProfile": {
+      "title": "PartnerPrivateProfile",
+      "description": "Owner and Operations-only partner onboarding, KYC metadata, payout account status, rates, and schedule.",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "bio": { "type": "string" },
+        "cityId": { "type": "string" },
+        "primaryLocalityId": { "type": "string" },
+        "serviceLocalityIds": { "type": "array" },
+        "languages": { "type": "array" },
+        "experienceYears": { "type": "integer" },
+        "hourlyRatePaise": { "type": "integer" },
+        "minBillableMinutes": { "type": "integer" },
+        "acceptedCategories": { "type": "array" },
+        "kycStatus": { "type": "string", "enum": ["draft", "pending", "under_review", "action_required", "verified", "rejected"] },
+        "idRoute": { "type": "string", "enum": ["alt_govt_id"] },
+        "kycConsentAccepted": { "type": "boolean" },
+        "kycDocRef": { "type": "string" },
+        "opaqueProviderRef": { "type": "string" },
+        "nextActionHint": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "bankStatus": { "type": "string", "enum": ["pending", "under_review", "action_required", "verified", "rejected"] },
+        "payoutsPaused": { "type": "boolean" },
+        "maskedBankLabel": { "type": "string" },
+        "published": { "type": "boolean" },
+        "suspended": { "type": "boolean" },
+        "suspendedReason": { "type": "string" },
+        "availableNow": { "type": "boolean" },
+        "avatarRef": { "type": "string" },
+        "availabilitySlots": { "type": "array" },
+        "oneOffSlots": { "type": "array" },
+        "serviceRates": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "partnerId", "displayName", "cityId", "primaryLocalityId",
+        "serviceLocalityIds", "languages", "experienceYears", "hourlyRatePaise",
+        "minBillableMinutes", "acceptedCategories", "kycStatus", "idRoute",
+        "kycConsentAccepted", "bankStatus", "payoutsPaused", "maskedBankLabel",
+        "published", "suspended", "availableNow", "availabilitySlots",
+        "oneOffSlots", "serviceRates", "createdAt", "updatedAt"
+      ]
+    },
+    "PayoutEvent": {
+      "title": "PayoutEvent",
+      "description": "Audit trail of partner payout and bank verification events.",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string" },
+        "bookingId": { "type": "string" },
+        "eventType": { "type": "string" },
+        "amountPaise": { "type": "integer" },
+        "maskedDestination": { "type": "string" },
+        "providerRef": { "type": "string" },
+        "detail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partnerId", "eventType", "amountPaise", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app inbox alert for KYC decisions, bookings, and payouts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "type", "read", "createdAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Home service booking between customer and Shirpur partner.",
+      "type": "object",
+      "properties": {
+        "bookingCode": { "type": "string" },
+        "bookingToken": { "type": "string" },
+        "customerId": { "type": "string" },
+        "partnerId": { "type": "string" },
+        "cityId": { "type": "string" },
+        "localityId": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "serviceAddress": { "type": "string" },
+        "scheduledStartUtc": { "type": "string" },
+        "scheduledEndUtc": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["requested", "accepted", "en_route", "arrived", "in_progress", "completion_requested", "completed", "declined", "expired", "cancelled", "disputed"]
+        },
+        "urgent": { "type": "boolean" },
+        "durationMinutes": { "type": "integer" },
+        "acceptedRatePaise": { "type": "integer" },
+        "labourAmountPaise": { "type": "integer" },
+        "platformFeePaise": { "type": "integer" },
+        "urgencyFeePaise": { "type": "integer" },
+        "taxAmountPaise": { "type": "integer" },
+        "cancellationFeePaise": { "type": "integer" },
+        "quotedPricePaise": { "type": "integer" },
+        "quoteVersion": { "type": "integer" },
+        "acceptanceDeadlineUtc": { "type": "string" },
+        "enRouteSharingActive": { "type": "boolean" },
+        "enRouteLat": { "type": "number" },
+        "enRouteLng": { "type": "number" },
+        "enRouteUpdatedAtUtc": { "type": "string" },
+        "notes": { "type": "string" },
+        "otpCodeHash": { "type": "string" },
+        "otpExpiresAtUtc": { "type": "string" },
+        "otpAttemptCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingCode", "bookingToken", "customerId", "partnerId", "cityId",
+        "localityId", "categoryId", "serviceAddress", "scheduledStartUtc",
+        "scheduledEndUtc", "status", "urgent", "durationMinutes",
+        "acceptedRatePaise", "labourAmountPaise", "platformFeePaise",
+        "urgencyFeePaise", "taxAmountPaise", "cancellationFeePaise",
+        "quotedPricePaise", "quoteVersion", "enRouteSharingActive",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "BookingEvent": {
+      "title": "BookingEvent",
+      "description": "Immutable booking lifecycle timeline entry.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "partnerId": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "fromStatus": { "type": "string" },
+        "toStatus": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "customerId", "partnerId", "actorRole", "toStatus", "createdAt"]
+    },
+    "PaymentEvent": {
+      "title": "PaymentEvent",
+      "description": "Itemized payment ledger entry for a booking.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "partnerId": { "type": "string" },
+        "amountPaise": { "type": "integer" },
+        "currency": { "type": "string" },
+        "method": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "customerId", "partnerId", "amountPaise", "currency", "method", "status", "createdAt"]
+    },
+    "QuoteRevision": {
+      "title": "QuoteRevision",
+      "description": "Partner-proposed quote delta awaiting customer approval.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "partnerId": { "type": "string" },
+        "quoteVersion": { "type": "integer" },
+        "addedMinutes": { "type": "integer" },
+        "addedLabourPaise": { "type": "integer" },
+        "materialsPaise": { "type": "integer" },
+        "materialsDescription": { "type": "string" },
+        "newTotalPaise": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending_customer_approval", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingId", "customerId", "partnerId", "quoteVersion",
+        "addedMinutes", "addedLabourPaise", "materialsPaise",
+        "materialsDescription", "newTotalPaise", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "BookingReview": {
+      "title": "BookingReview",
+      "description": "Verified customer review for a completed booking.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "partnerId": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "acceptedContentRules": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "customerId", "partnerId", "rating", "comment", "acceptedContentRules", "createdAt"]
+    },
+    "Dispute": {
+      "title": "Dispute",
+      "description": "Customer or partner booking dispute routed to Operations.",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string" },
+        "cityId": { "type": "string" },
+        "reporterId": { "type": "string" },
+        "reason": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "under_review", "resolved"] },
+        "resolutionNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "cityId", "reporterId", "reason", "description", "status", "createdAt", "updatedAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "User moderation report for partner profiles or reviews.",
+      "type": "object",
+      "properties": {
+        "cityId": { "type": "string" },
+        "reporterId": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewed", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cityId", "reporterId", "targetType", "targetId", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "AuditEvent": {
+      "title": "AuditEvent",
+      "description": "Immutable Operations audit log entry.",
+      "type": "object",
+      "properties": {
+        "cityId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "action": { "type": "string" },
+        "targetTable": { "type": "string" },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cityId", "actorUid", "actorRole", "action", "targetTable", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Authenticated user profiles, preferences, and deletion status."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Per-user inbox notifications."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Operations staff authorization records."
+    },
+    "/catalog_localities/{localityId}": {
+      "schema": { "$ref": "#/entities/CatalogLocality" },
+      "description": "Shirpur serviceable localities."
+    },
+    "/catalog_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CatalogCategory" },
+      "description": "Published NearSeva service categories."
+    },
+    "/public_partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/PublicPartner" },
+      "description": "Publicly discoverable partner profiles (PII-free)."
+    },
+    "/partner_private/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerPrivateProfile" },
+      "description": "Private partner onboarding, KYC metadata, payout state, rates, and IST schedule."
+    },
+    "/partner_private/{partnerId}/payout_events/{eventId}": {
+      "schema": { "$ref": "#/entities/PayoutEvent" },
+      "description": "Partner payout and bank verification event log."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Service bookings between customer and partner."
+    },
+    "/bookings/{bookingId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/BookingEvent" },
+      "description": "Timeline events for a booking."
+    },
+    "/bookings/{bookingId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentEvent" },
+      "description": "Payment ledger records for a booking."
+    },
+    "/bookings/{bookingId}/quote_revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/QuoteRevision" },
+      "description": "Quote revision proposals for a booking."
+    },
+    "/bookings/{bookingId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/BookingReview" },
+      "description": "Verified review for a completed booking."
+    },
+    "/disputes/{disputeId}": {
+      "schema": { "$ref": "#/entities/Dispute" },
+      "description": "Booking disputes routed to Operations."
+    },
+    "/content_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Reported partners or reviews for Operations moderation."
+    },
+    "/audit_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AuditEvent" },
+      "description": "Immutable Operations audit log."
+    }
+  }
+}
