@@ -5,9 +5,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,9 +63,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -95,8 +96,11 @@ import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MintContainer
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.MintSoftSurface
+import com.example.ui.theme.ObsidianDark
+import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.OnMintContainer
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RatingGold
 import com.example.ui.theme.SevaOrange
 import com.example.ui.theme.SoftCanvas
 import com.example.ui.theme.StatusDanger
@@ -212,6 +216,28 @@ fun PartnerProfileScreen(
     ) -> Unit,
     onOpenSupportAndLegal: () -> Unit,
     onSignOut: () -> Unit,
+    uploadedAadhaarPath: String? = null,
+    uploadedPanPath: String? = null,
+    onUploadAadhaarUri: (Uri) -> Unit = onUploadKycUri,
+    onUploadPanUri: (Uri) -> Unit = onUploadKycUri,
+    onSubmitExtendedRegistration: (
+        legalFullName: String,
+        dateOfBirth: String,
+        expertiseField: String,
+        bio: String,
+        submitForReview: Boolean,
+        primaryLocalityId: String,
+        serviceLocalityIds: List<String>,
+        experienceYears: Int,
+        languages: List<String>,
+        serviceRates: List<ServiceRateInput>,
+        bankName: String,
+        bankAccountNumber: String,
+        ifscCode: String,
+        hourlyRatePaise: Int,
+    ) -> Unit = { legalName, _, _, bio, submitForReview, primaryLocId, localityIds, expYears, languages, rates, _, _, _, _ ->
+        onSubmitOnboarding(legalName, bio, submitForReview, primaryLocId, localityIds, expYears, languages, rates)
+    },
 ) {
     val snapshot = (partnerState as? UiState.Success)?.data
     val profile = snapshot?.partnerProfile
@@ -235,8 +261,24 @@ fun PartnerProfileScreen(
         isSuspended = isSuspended,
     )
 
-    var displayName by remember(profile?.displayName) { mutableStateOf(profile?.displayName.orEmpty()) }
+    var displayName by remember(profile?.legalFullName, profile?.displayName) {
+        mutableStateOf(profile?.legalFullName?.ifBlank { profile.displayName }.orEmpty())
+    }
+    var dateOfBirth by remember(profile?.dateOfBirth) { mutableStateOf(profile?.dateOfBirth.orEmpty()) }
+    var expertiseField by remember(profile?.expertiseField) { mutableStateOf(profile?.expertiseField.orEmpty()) }
     var bio by remember(profile?.bio) { mutableStateOf(profile?.bio.orEmpty()) }
+    var customHourlyRateText by remember(profile?.hourlyRatePaise) {
+        mutableStateOf(((profile?.hourlyRatePaise ?: 29900) / 100).toString())
+    }
+    var bankName by remember(profile?.bankName, payout?.bankName) {
+        mutableStateOf(profile?.bankName?.ifBlank { payout?.bankName.orEmpty() }.orEmpty())
+    }
+    var bankAccountNumber by remember(profile?.bankAccountNumber) {
+        mutableStateOf(profile?.bankAccountNumber.orEmpty())
+    }
+    var ifscCode by remember(profile?.ifscCode, payout?.ifscCode) {
+        mutableStateOf(profile?.ifscCode?.ifBlank { payout?.ifscCode.orEmpty() }.orEmpty())
+    }
     var experienceYearsText by remember(profile?.experienceYears) {
         mutableStateOf((profile?.experienceYears ?: 2).toString())
     }
@@ -271,12 +313,18 @@ fun PartnerProfileScreen(
     var bankChangeDialog by remember { mutableStateOf(false) }
     var maskedBankHint by remember { mutableStateOf("") }
 
-    val kycDone = uploadedKycPath != null || !verification?.kycDocPath.isNullOrBlank()
+    val aadhaarDone = uploadedAadhaarPath != null || !profile?.aadhaarDocPath.isNullOrBlank() || !verification?.aadhaarDocPath.isNullOrBlank()
+    val panDone = uploadedPanPath != null || !profile?.panDocPath.isNullOrBlank() || !verification?.panDocPath.isNullOrBlank()
+    val kycDone = uploadedKycPath != null || aadhaarDone || panDone || !verification?.kycDocPath.isNullOrBlank()
     val avatarDone = uploadedAvatarPath != null || !profile?.avatarPath.isNullOrBlank()
 
-    val kycPicker = rememberLauncherForActivityResult(
+    val aadhaarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri -> if (uri != null) onUploadKycUri(uri) }
+    ) { uri -> if (uri != null) onUploadAadhaarUri(uri) }
+
+    val panPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> if (uri != null) onUploadPanUri(uri) }
 
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -331,12 +379,39 @@ fun PartnerProfileScreen(
             border = BorderStroke(1.dp, BorderHairline),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_partner_onboarding),
-                    contentDescription = stringResource(R.string.partner_onboarding_title),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().height(96.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(ObsidianDark, ObsidianElevated)))
+                        .padding(16.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = stringResource(R.string.partner_onboarding_title),
+                            tint = RatingGold,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Column {
+                            Text(
+                                text = "SHIRPUR PRO PARTNER STUDIO",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PureWhite.copy(alpha = 0.8f),
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Verify ID & Bank to Go Live",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = PureWhite,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
 
                 // Publish Gate & Next Action Card
                 Surface(
@@ -396,7 +471,33 @@ fun PartnerProfileScreen(
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it },
-                    label = { Text(stringResource(R.string.full_name_label)) },
+                    label = { Text("Full Name (as per Government ID)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = dateOfBirth,
+                        onValueChange = { dateOfBirth = it.take(14) },
+                        label = { Text("Date of Birth") },
+                        placeholder = { Text("DD/MM/YYYY") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.5f),
+                    )
+                    OutlinedTextField(
+                        value = customHourlyRateText,
+                        onValueChange = { customHourlyRateText = it.filter { c -> c.isDigit() }.take(5) },
+                        label = { Text("Your Price (₹/hr)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(0.5f),
+                    )
+                }
+                OutlinedTextField(
+                    value = expertiseField,
+                    onValueChange = { expertiseField = it },
+                    label = { Text("Expertise in Field (e.g. Electrician & AC Repair)") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -411,7 +512,7 @@ fun PartnerProfileScreen(
                     OutlinedTextField(
                         value = bio,
                         onValueChange = { bio = it },
-                        label = { Text(stringResource(R.string.booking_notes_label)) },
+                        label = { Text("Short work bio") },
                         modifier = Modifier.weight(0.58f),
                     )
                 }
@@ -454,7 +555,7 @@ fun PartnerProfileScreen(
                 Text(stringResource(R.string.partner_service_rates_title), style = MaterialTheme.typography.titleSmall)
                 ApprovedReferenceCatalog.publishedCategories.forEach { cat ->
                     val enabled = selectedCategoryRates.containsKey(cat.id)
-                    val rateStr = selectedCategoryRates[cat.id] ?: (cat.basePricePaise / 100).toString()
+                    val rateStr = selectedCategoryRates[cat.id] ?: customHourlyRateText.ifBlank { (cat.basePricePaise / 100).toString() }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -484,23 +585,78 @@ fun PartnerProfileScreen(
 
                 HorizontalDivider(color = BorderHairline)
 
-                // Step 4: Localized Pre-Consent KYC & Voluntary Aadhaar Gate
-                Text(text = stringResource(R.string.id_consent_title), style = MaterialTheme.typography.titleMedium)
-                Text(text = stringResource(R.string.id_consent_body), style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
-                Surface(color = SoftCanvas, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(stringResource(R.string.kyc_data_shared_label), style = MaterialTheme.typography.labelSmall, color = InkPrimary)
-                        Text(stringResource(R.string.kyc_purpose_label), style = MaterialTheme.typography.labelSmall, color = InkPrimary)
-                        Text(stringResource(R.string.kyc_alternatives_label), style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                // Step 4: Aadhaar & PAN Photo KYC for Admin Verification
+                Text(text = "Government ID Photos (Aadhaar & PAN)", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Upload clear photos of your Aadhaar Card and PAN Card. Your request goes directly to the Admin for analysis and verification.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkSecondary,
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            aadhaarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("upload_kyc_photo_button"),
+                    ) {
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (aadhaarDone) "Aadhaar ✓" else "Aadhaar Photo")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            panPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("upload_pan_photo_button"),
+                    ) {
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (panDone) "PAN Card ✓" else "PAN Photo")
                     }
                 }
-                Surface(color = StatusDangerBg, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(R.string.id_aadhaar_disabled),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = StatusDanger,
-                        modifier = Modifier.padding(10.dp),
+
+                // Step 5: Bank Account Details (Bank Name, Account Number, IFSC Code)
+                Text(text = "Bank Details for Payouts", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    value = bankName,
+                    onValueChange = { bankName = it },
+                    label = { Text("Bank Name (e.g. State Bank of India)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = bankAccountNumber,
+                        onValueChange = { bankAccountNumber = it.filter { c -> c.isDigit() }.take(18) },
+                        label = { Text("Account Number") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(0.55f),
                     )
+                    OutlinedTextField(
+                        value = ifscCode,
+                        onValueChange = { ifscCode = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(11) },
+                        label = { Text("IFSC Code") },
+                        placeholder = { Text("SBIN0001234") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.45f),
+                    )
+                }
+
+                // Commission Policy Transparency Card
+                Surface(
+                    color = MintSoftSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, MintContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Platform Commission Structure", style = MaterialTheme.typography.titleSmall, color = OnMintContainer)
+                        Text("• 5% overall order commission (Admin only)", style = MaterialTheme.typography.bodySmall, color = InkPrimary)
+                        Text("• ₹20 fixed base fee per completed order (App)", style = MaterialTheme.typography.bodySmall, color = InkPrimary)
+                        Text("• ₹1,000 Owner commission after ₹15,000 earnings", style = MaterialTheme.typography.bodySmall, color = InkPrimary)
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -510,23 +666,11 @@ fun PartnerProfileScreen(
                         modifier = Modifier.testTag("kyc_consent_checkbox"),
                     )
                     Text(
-                        text = "I consent to submitting my alternate Government ID photo for authorized Shirpur verification.",
+                        text = "I confirm my Legal Name, DOB, Aadhaar/PAN photos, and Bank/IFSC details are accurate for Admin review.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        kycPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("upload_kyc_photo_button"),
-                ) {
-                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (kycDone) "${stringResource(R.string.upload_kyc_button)} ✓" else stringResource(R.string.upload_kyc_button))
-                }
-
-                // Step 5: Bank Payout Verification Trigger
                 Surface(
                     color = SoftCanvas,
                     shape = RoundedCornerShape(10.dp),
@@ -561,20 +705,23 @@ fun PartnerProfileScreen(
                     }
                 }
 
-                // Resume Later Draft vs Full Submission
                 val buildRateInputs = {
+                    val fallbackRate = (customHourlyRateText.toIntOrNull() ?: 299).coerceAtLeast(100) * 100
                     selectedCategoryRates.entries.map { (catId, rateText) ->
                         ServiceRateInput(
                             categoryId = catId,
-                            hourlyRatePaise = ((rateText.toIntOrNull() ?: 249).coerceAtLeast(100)) * 100,
+                            hourlyRatePaise = ((rateText.toIntOrNull() ?: (fallbackRate / 100)).coerceAtLeast(100)) * 100,
                         )
                     }
                 }
+                val resolvedHourlyPaise = ((customHourlyRateText.toIntOrNull() ?: 299).coerceAtLeast(100)) * 100
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
-                            onSubmitOnboarding(
+                            onSubmitExtendedRegistration(
                                 displayName.ifBlank { session.phone ?: "Shirpur Partner" },
+                                dateOfBirth.trim(),
+                                expertiseField.trim(),
                                 bio.trim(),
                                 false,
                                 primaryLocalityId,
@@ -582,6 +729,10 @@ fun PartnerProfileScreen(
                                 experienceYearsText.toIntOrNull() ?: 2,
                                 selectedLanguages.value.toList(),
                                 buildRateInputs(),
+                                bankName.trim(),
+                                bankAccountNumber.trim(),
+                                ifscCode.trim(),
+                                resolvedHourlyPaise,
                             )
                         },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("save_draft_button"),
@@ -592,8 +743,10 @@ fun PartnerProfileScreen(
                         enabled = consentChecked,
                         onClick = {
                             onSubmitKycConsent(true)
-                            onSubmitOnboarding(
+                            onSubmitExtendedRegistration(
                                 displayName.ifBlank { session.phone ?: "Shirpur Partner" },
+                                dateOfBirth.trim(),
+                                expertiseField.trim(),
                                 bio.trim(),
                                 true,
                                 primaryLocalityId,
@@ -601,6 +754,10 @@ fun PartnerProfileScreen(
                                 experienceYearsText.toIntOrNull() ?: 2,
                                 selectedLanguages.value.toList(),
                                 buildRateInputs(),
+                                bankName.trim(),
+                                bankAccountNumber.trim(),
+                                ifscCode.trim(),
+                                resolvedHourlyPaise,
                             )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = SevaOrange),
@@ -680,22 +837,62 @@ fun PartnerProfileScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PartnerOnboardingSheet(
     uploadedKycPath: String?,
+    uploadedAadhaarPath: String? = null,
+    uploadedPanPath: String? = null,
     onDismiss: () -> Unit,
     onUploadKycUri: (Uri) -> Unit,
+    onUploadAadhaarUri: (Uri) -> Unit = onUploadKycUri,
+    onUploadPanUri: (Uri) -> Unit = onUploadKycUri,
     onSubmitKycConsent: (Boolean) -> Unit,
-    onSubmitOnboarding: (displayName: String, bio: String, submitForReview: Boolean) -> Unit,
+    onSubmitOnboarding: (
+        legalFullName: String,
+        dateOfBirth: String,
+        expertiseField: String,
+        hourlyRatePaise: Int,
+        selectedCategoryIds: List<String>,
+        bankName: String,
+        bankAccountNumber: String,
+        ifscCode: String,
+        submitForReview: Boolean,
+    ) -> Unit,
 ) {
-    var displayName by remember { mutableStateOf("") }
-    var bio by remember { mutableStateOf("") }
+    var legalFullName by remember { mutableStateOf("") }
+    var dateOfBirth by remember { mutableStateOf("") }
+    var expertiseField by remember { mutableStateOf("") }
+    var hourlyRateText by remember { mutableStateOf("299") }
+    var bankName by remember { mutableStateOf("") }
+    var bankAccountNumber by remember { mutableStateOf("") }
+    var ifscCode by remember { mutableStateOf("") }
+    val selectedCategories = remember {
+        mutableStateOf(setOf(ApprovedReferenceCatalog.publishedCategories.first().id))
+    }
     var consentChecked by remember { mutableStateOf(false) }
 
-    val photoPicker = rememberLauncherForActivityResult(
+    val aadhaarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri -> if (uri != null) onUploadKycUri(uri) }
+    ) { uri -> if (uri != null) onUploadAadhaarUri(uri) }
+
+    val panPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> if (uri != null) onUploadPanUri(uri) }
+
+    val hasAadhaar = uploadedAadhaarPath != null || uploadedKycPath != null
+    val hasPan = uploadedPanPath != null
+    val parsedRatePaise = ((hourlyRateText.toIntOrNull() ?: 299).coerceAtLeast(100)) * 100
+    val isBankValid = bankName.trim().length >= 2 &&
+        bankAccountNumber.filter { it.isDigit() }.length >= 8 &&
+        ifscCode.trim().length >= 8
+    val isReadyForSubmit = legalFullName.trim().length >= 3 &&
+        dateOfBirth.trim().length >= 6 &&
+        (expertiseField.trim().isNotBlank() || selectedCategories.value.isNotEmpty()) &&
+        hasAadhaar &&
+        hasPan &&
+        isBankValid &&
+        consentChecked
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -703,66 +900,197 @@ fun PartnerOnboardingSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = stringResource(R.string.partner_onboarding_title), style = MaterialTheme.typography.titleLarge)
-            Text(text = stringResource(R.string.id_consent_body), style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
-            Surface(color = SoftCanvas, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.kyc_data_shared_label), style = MaterialTheme.typography.labelSmall)
-                    Text(stringResource(R.string.kyc_purpose_label), style = MaterialTheme.typography.labelSmall)
-                    Text(stringResource(R.string.kyc_alternatives_label), style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(ObsidianDark, ObsidianElevated)))
+                    .padding(16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = RatingGold, modifier = Modifier.size(28.dp))
+                    Column {
+                        Text(
+                            text = "PARTNER KYC & REGISTRATION",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = PureWhite.copy(alpha = 0.8f),
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Complete profile for Admin approval",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PureWhite,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
-            Surface(color = StatusDangerBg, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.id_aadhaar_disabled),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = StatusDanger,
-                    modifier = Modifier.padding(10.dp),
+
+            // Section 1: Legal Identity & DOB
+            Text("1. Identity as per Government ID", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+            OutlinedTextField(
+                value = legalFullName,
+                onValueChange = { legalFullName = it },
+                label = { Text("Full Name (according to Govt ID)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("partner_legal_name_input"),
+            )
+            OutlinedTextField(
+                value = dateOfBirth,
+                onValueChange = { dateOfBirth = it.take(14) },
+                label = { Text("Date of Birth (DD/MM/YYYY)") },
+                placeholder = { Text("15/08/1994") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("partner_dob_input"),
+            )
+
+            // Section 2: Expertise & Custom Hourly Rate
+            Text("2. Expertise & Hourly Rate", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+            OutlinedTextField(
+                value = expertiseField,
+                onValueChange = { expertiseField = it },
+                label = { Text("Expertise in the field (e.g. AC & Wiring)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("partner_expertise_input"),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ApprovedReferenceCatalog.publishedCategories.take(8).forEach { cat ->
+                    val chosen = selectedCategories.value.contains(cat.id)
+                    FilterChip(
+                        selected = chosen,
+                        onClick = {
+                            val next = selectedCategories.value.toMutableSet()
+                            if (chosen && next.size > 1) next.remove(cat.id) else next.add(cat.id)
+                            selectedCategories.value = next
+                        },
+                        label = { Text(cat.nameEn) },
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = hourlyRateText,
+                onValueChange = { hourlyRateText = it.filter { ch -> ch.isDigit() }.take(5) },
+                label = { Text("Your Price per Hour (₹/hr)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("partner_hourly_rate_input"),
+            )
+
+            // Section 3: Aadhaar Card Photo + PAN Card Photo
+            Text("3. Aadhaar & PAN Card Photos", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { aadhaarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("sheet_aadhaar_photo_button"),
+                ) {
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (hasAadhaar) "Aadhaar ✓" else "Aadhaar Photo")
+                }
+                OutlinedButton(
+                    onClick = { panPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.weight(1f).heightIn(min = 50.dp).testTag("sheet_pan_photo_button"),
+                ) {
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (hasPan) "PAN Card ✓" else "PAN Photo")
+                }
+            }
+
+            // Section 4: Bank Account, Bank Name, IFSC Code
+            Text("4. Bank Account Details", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+            OutlinedTextField(
+                value = bankName,
+                onValueChange = { bankName = it },
+                label = { Text("Bank Name (e.g. SBI, HDFC, Bank of Baroda)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("partner_bank_name_input"),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = bankAccountNumber,
+                    onValueChange = { bankAccountNumber = it.filter { c -> c.isDigit() }.take(18) },
+                    label = { Text("Bank Account Number") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.weight(0.56f).testTag("partner_bank_account_input"),
+                )
+                OutlinedTextField(
+                    value = ifscCode,
+                    onValueChange = { ifscCode = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(11) },
+                    label = { Text("IFSC Code") },
+                    placeholder = { Text("SBIN0001234") },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.44f).testTag("partner_ifsc_input"),
                 )
             }
-            OutlinedTextField(
-                value = displayName,
-                onValueChange = { displayName = it },
-                label = { Text(stringResource(R.string.full_name_label)) },
+
+            // Transparent Commission Summary
+            Surface(
+                color = MintSoftSurface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, MintContainer),
                 modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = bio,
-                onValueChange = { bio = it },
-                label = { Text(stringResource(R.string.booking_notes_label)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedButton(
-                onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
-                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (uploadedKycPath != null) "${stringResource(R.string.upload_kyc_button)} ✓" else stringResource(R.string.upload_kyc_button))
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Partner Commission Terms", style = MaterialTheme.typography.titleSmall, color = OnMintContainer)
+                    Text("• 5% overall order commission -> Admin only", style = MaterialTheme.typography.labelSmall, color = InkPrimary)
+                    Text("• ₹20 fixed base fee per order -> App", style = MaterialTheme.typography.labelSmall, color = InkPrimary)
+                    Text("• After ₹15,000 earnings: ₹1,000 -> Owner", style = MaterialTheme.typography.labelSmall, color = InkPrimary)
+                }
             }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = consentChecked, onCheckedChange = { consentChecked = it })
-                Text("I consent to alternate Government ID verification.", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = "I authorize Admin to review my Aadhaar, PAN, and Bank details for Partner verification.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = { onSubmitOnboarding(displayName.trim().ifBlank { "Shirpur Partner" }, bio.trim(), false) },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    onClick = {
+                        onSubmitOnboarding(
+                            legalFullName.trim().ifBlank { "Shirpur Partner" },
+                            dateOfBirth.trim(),
+                            expertiseField.trim(),
+                            parsedRatePaise,
+                            selectedCategories.value.toList(),
+                            bankName.trim(),
+                            bankAccountNumber.trim(),
+                            ifscCode.trim(),
+                            false,
+                        )
+                    },
+                    modifier = Modifier.weight(0.42f).heightIn(min = 48.dp),
                 ) {
-                    Text(stringResource(R.string.resume_later_save))
+                    Text(stringResource(R.string.resume_later_save), maxLines = 1)
                 }
                 Button(
                     onClick = {
                         onSubmitKycConsent(true)
-                        onSubmitOnboarding(displayName.trim(), bio.trim(), true)
+                        onSubmitOnboarding(
+                            legalFullName.trim(),
+                            dateOfBirth.trim(),
+                            expertiseField.trim(),
+                            parsedRatePaise,
+                            selectedCategories.value.toList(),
+                            bankName.trim(),
+                            bankAccountNumber.trim(),
+                            ifscCode.trim(),
+                            true,
+                        )
                     },
-                    enabled = displayName.trim().length >= 3 && consentChecked,
+                    enabled = isReadyForSubmit,
                     colors = ButtonDefaults.buttonColors(containerColor = SevaOrange),
-                    modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                    modifier = Modifier.weight(0.58f).heightIn(min = 50.dp).testTag("sheet_submit_partner_button"),
                 ) {
-                    Text(stringResource(R.string.submit_verification_button))
+                    Text("Submit to Admin")
                 }
             }
             Spacer(modifier = Modifier.height(20.dp))

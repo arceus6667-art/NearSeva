@@ -2,6 +2,7 @@ package com.example.core
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -24,6 +25,12 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 object GoogleAuthManager {
 
@@ -64,7 +71,8 @@ object GoogleAuthManager {
 
         scope.launch {
             try {
-                val cred = credentialManager.getCredential(context, request).credential
+                val hostContext = context.findActivity() ?: context
+                val cred = credentialManager.getCredential(hostContext, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                     val result = auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -101,7 +109,7 @@ object GoogleAuthManager {
 
         scope.launch {
             try {
-                val hostContext = (context as? Activity) ?: context
+                val hostContext = context.findActivity() ?: context
                 val cred = credentialManager.getCredential(hostContext, request).credential
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val token = GoogleIdTokenCredential.createFrom(cred.data).idToken

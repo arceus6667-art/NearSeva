@@ -30,9 +30,11 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FormatPaint
 import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Plumbing
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Verified
@@ -58,10 +60,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -84,9 +85,14 @@ import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MintContainer
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.MintSoftSurface
+import com.example.ui.theme.ObsidianDark
+import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.OnMintContainer
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RatingGold
 import com.example.ui.theme.SevaOrange
+import com.example.ui.theme.SevaOrangeContainer
+import com.example.ui.theme.SurfaceMuted
 import com.example.ui.theme.StagingBannerBg
 import com.example.ui.theme.StagingBannerText
 import com.example.ui.theme.StatusDanger
@@ -147,6 +153,7 @@ fun categoryIcon(iconKey: String): ImageVector = when (iconKey) {
     "pest_control" -> Icons.Rounded.BugReport
     "water_drop" -> Icons.Rounded.WaterDrop
     "spa" -> Icons.Rounded.Spa
+    "security" -> Icons.Rounded.Security
     else -> Icons.Rounded.Build
 }
 
@@ -163,118 +170,177 @@ fun CompactPartnerCard(
     } else {
         localityName
     }
+    val isVerifiedPro = partner.verificationStatus == "approved" || partner.verificationStatus == "verified"
+
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onViewProfile)
             .testTag("partner_card_${partner.partnerId}"),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = PureWhite),
         border = BorderStroke(1.dp, BorderHairline),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(MintContainer),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
             ) {
-                Text(
-                    text = partner.displayName.take(2).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = OnMintContainer,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(ObsidianDark, ObsidianElevated),
+                            ),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        text = partner.displayName,
+                        text = partner.displayName.split(" ").take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }.joinToString(""),
                         style = MaterialTheme.typography.titleMedium,
-                        color = InkPrimary,
+                        color = PureWhite,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = partner.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isVerifiedPro) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.Verified,
+                                    contentDescription = stringResource(R.string.verified_badge),
+                                    tint = MintPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            color = SevaOrangeContainer,
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = null,
+                                    tint = RatingGold,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = "${String.format("%.1f", partner.ratingAvg)} (${partner.reviewCount})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkPrimary,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = buildString {
+                            append(proximityText)
+                            if (partner.completedJobsCount > 0) {
+                                append(" • ${partner.completedJobsCount}+ jobs")
+                            } else if (partner.experienceYears > 0) {
+                                append(" • ${partner.experienceYears} yrs exp")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = InkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (partner.verificationStatus == "approved") {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Verified,
-                            contentDescription = stringResource(R.string.verified_badge),
-                            tint = MintPrimary,
-                            modifier = Modifier.size(16.dp),
+                    if (partner.bio.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = partner.bio,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InkMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = SevaOrange,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
+            }
+
+            HorizontalDivider(color = BorderHairline)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = MoneyFormatter.formatPaise(partner.hourlyRatePaise),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary,
+                        )
+                        Text(
+                            text = "/hr • Min ${partner.minBillableMinutes}m",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = InkMuted,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = stringResource(
-                            R.string.rating_reviews,
-                            String.format("%.1f", partner.ratingAvg),
-                            partner.reviewCount,
-                        ),
+                        text = "${partner.nextSlotIst} • ${partner.languages.joinToString(", ")}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = InkPrimary,
-                    )
-                    Text(
-                        text = " • $proximityText",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InkMuted,
+                        color = if (partner.isAvailableNow) StatusSuccess else InkSecondary,
+                        fontWeight = if (partner.isAvailableNow) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = stringResource(
-                        R.string.hourly_rate_label,
-                        MoneyFormatter.formatPaise(partner.hourlyRatePaise),
-                        partner.minBillableMinutes,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkPrimary,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${stringResource(R.string.next_slot_label, partner.nextSlotIst)} • ${partner.languages.joinToString(", ")}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = InkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = onBookClick,
-                colors = ButtonDefaults.buttonColors(containerColor = SevaOrange, contentColor = PureWhite),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .testTag("book_partner_button"),
-            ) {
-                Text(
-                    text = stringResource(R.string.book_now),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Button(
+                    onClick = onBookClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianDark, contentColor = PureWhite),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("book_partner_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.book_now),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
@@ -641,27 +707,35 @@ fun StateIllustrationCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = PureWhite),
         border = BorderStroke(1.dp, BorderHairline),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Image(
-                painter = painterResource(id = drawableRes),
-                contentDescription = title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .height(132.dp)
-                    .fillMaxWidth(),
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                color = SurfaceMuted,
+                shape = CircleShape,
+                modifier = Modifier.size(64.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Build,
+                        contentDescription = title,
+                        tint = MintPrimary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = InkPrimary,
                 textAlign = TextAlign.Center,
             )
@@ -673,10 +747,11 @@ fun StateIllustrationCard(
                 textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = onAction,
-                    colors = ButtonDefaults.buttonColors(containerColor = MintPrimary, contentColor = PureWhite),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianDark, contentColor = PureWhite),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(actionLabel)
@@ -692,9 +767,10 @@ fun ShirpurLocalityHeaderChip(
     onClick: () -> Unit,
 ) {
     Surface(
-        color = MintSoftSurface,
+        color = PureWhite,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MintContainer),
+        border = BorderStroke(1.dp, BorderHairline),
+        shadowElevation = 1.dp,
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
@@ -702,26 +778,44 @@ fun ShirpurLocalityHeaderChip(
             .testTag("shirpur_locality_selector"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.LocationOn,
-                contentDescription = stringResource(R.string.select_locality),
-                tint = MintPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
+            Surface(
+                color = MintContainer,
+                shape = CircleShape,
+                modifier = Modifier.size(30.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.LocationOn,
+                        contentDescription = stringResource(R.string.select_locality),
+                        tint = MintPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
             Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = localityName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = InkPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 Text(
                     text = stringResource(R.string.city_badge_shirpur),
                     style = MaterialTheme.typography.labelMedium,
-                    color = OnMintContainer,
-                )
-                Text(
-                    text = localityName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = InkPrimary,
+                    color = InkMuted,
                 )
             }
         }

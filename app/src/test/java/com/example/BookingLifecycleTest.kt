@@ -162,4 +162,37 @@ class BookingLifecycleTest {
         assertTrue(tokenA.startsWith("NS-"))
         assertNotEquals(tokenA, tokenB)
     }
+
+    @Test
+    fun `partner commission policy calculates 5 percent admin only plus 20 app base and 1000 owner slab above 15000`() {
+        val singleOrder = com.example.core.PartnerCommissionCalculator.calculatePerOrder(orderAmountPaise = 100_000) // ₹1,000
+        assertEquals(5_000, singleOrder.adminFivePercentPaise) // ₹50 (5% Admin)
+        assertEquals(2_000, singleOrder.ownerFixedPaise)       // ₹20 (App base)
+        assertEquals(0, singleOrder.adminFixedPaise)           // ₹0 (Admin gets only 5%)
+        assertEquals(7_000, singleOrder.totalDeductionPaise)   // ₹70 total
+        assertEquals(93_000, singleOrder.partnerNetPaise)      // ₹930 net
+
+        // At exactly ₹15,000 (1,500,000 paise), threshold commission is NOT triggered (strictly > ₹15,000)
+        val atThreshold = com.example.core.PartnerCommissionCalculator.calculatePartnerSummary(
+            partnerId = "partner-1",
+            displayName = "Ramesh",
+            orderAmountsPaise = listOf(1_000_000, 500_000), // ₹10,000 + ₹5,000 = ₹15,000
+        )
+        assertFalse(atThreshold.thresholdBonusTriggered)
+        assertEquals(0, atThreshold.ownerThresholdCommissionPaise)
+        assertEquals(75_000, atThreshold.totalAdminSharePaise) // ₹750 (5% only)
+        assertEquals(4_000, atThreshold.totalOwnerSharePaise)  // ₹40 (2*₹20 base)
+
+        // Above ₹15,000 (e.g. ₹16,000), ₹1,000 Owner slab commission triggers
+        val aboveThreshold = com.example.core.PartnerCommissionCalculator.calculatePartnerSummary(
+            partnerId = "partner-1",
+            displayName = "Ramesh",
+            orderAmountsPaise = listOf(1_000_000, 600_000), // ₹16,000
+        )
+        assertTrue(aboveThreshold.thresholdBonusTriggered)
+        assertEquals(100_000, aboveThreshold.ownerThresholdCommissionPaise) // ₹1,000
+        assertEquals(80_000, aboveThreshold.totalAdminSharePaise)           // ₹800 (5% only)
+        assertEquals(4_000 + 100_000, aboveThreshold.totalOwnerSharePaise)  // ₹40 + ₹1,000 = ₹1,040
+        assertEquals(1_600_000 - (80_000 + 104_000), aboveThreshold.partnerNetEarningsPaise)
+    }
 }

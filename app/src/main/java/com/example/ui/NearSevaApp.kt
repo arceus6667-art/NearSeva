@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,14 +44,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.core.GoogleAuthManager
 import com.example.core.LocationHelper
 import com.example.core.Workspace
+import com.example.core.findActivity
 import com.example.data.model.ApprovedReferenceCatalog
 import com.example.data.model.PublicPartner
 import com.example.data.model.ServiceCategory
@@ -76,6 +80,8 @@ import com.example.ui.screens.SupportAndLegalScreen
 import com.example.ui.theme.MintPrimary
 import com.example.ui.theme.PureWhite
 import com.example.ui.viewmodel.NearSevaViewModel
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.launch
 
 private object PortalRoutes {
     const val CUSTOMER_HOME = "customer_home"
@@ -100,7 +106,23 @@ private data class NavDestinationItem(
 fun NearSevaApp(viewModel: NearSevaViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val firebaseAuth = remember { FirebaseAuth.getInstance() }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val triggerGoogleSignIn: () -> Unit = {
+        viewModel.startGoogleSignIn()
+        GoogleAuthManager.onGoogleSignInClicked(
+            context = context,
+            auth = firebaseAuth,
+            credentialManager = credentialManager,
+            scope = coroutineScope,
+            onAuthSuccess = { user -> viewModel.onGoogleUserAuthenticated(user) },
+            onAuthError = { msg -> viewModel.onGoogleAuthError(msg) },
+            onAuthCancelled = { viewModel.onGoogleAuthCancelled() },
+        )
+    }
 
     var pendingBookingTarget by remember { mutableStateOf<Pair<PublicPartner, ServiceCategory>?>(null) }
 
@@ -114,13 +136,50 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
         }
     }
 
-    val coarseLocationLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
+    val activity = remember(context) { context.findActivity() }
+    var promptedFineLocationThisSession by remember { mutableStateOf(false) }
+
+    val triggerAutoLocationDetection: () -> Unit = {
+        if (LocationHelper.hasLocationPermission(context)) {
+            viewModel.startLocationDetection()
+            coroutineScope.launch {
+                val detected = LocationHelper.detectCurrentLocation(context)
+                viewModel.applyApproxLocation(detected)
+            }
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
-            viewModel.applyApproxLocation(LocationHelper.getLastApproximateLocation(context))
+            triggerAutoLocationDetection()
         } else {
-            viewModel.applyApproxLocation(null)
+            viewModel.onLocationPermissionDenied()
+        }
+    }
+
+    val requestOrDetectLocation: () -> Unit = {
+        val hasAny = LocationHelper.hasLocationPermission(context)
+        val hasFine = LocationHelper.hasFineLocationPermission(context)
+        if (hasAny && (hasFine || promptedFineLocationThisSession)) {
+            triggerAutoLocationDetection()
+        } else {
+            promptedFineLocationThisSession = true
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (LocationHelper.hasLocationPermission(context)) {
+            triggerAutoLocationDetection()
         }
     }
 
@@ -169,15 +228,20 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
                     otpSentToPhone = state.otpSentToPhone,
                     authBusy = state.authBusy,
                     authMessage = state.authMessage,
+                    selectedLoginRole = state.selectedLoginRole,
+                    onSelectLoginRole = viewModel::selectLoginRole,
                     onSelectLanguage = viewModel::setLanguage,
-                    onSendOtp = viewModel::sendOtp,
+                    onContinueWithGoogle = triggerGoogleSignIn,
+                    onSendOtp = { phone -> viewModel.sendOtp(phone, activity) },
                     onVerifyOtp = viewModel::verifyOtp,
+                    onResendOtp = { viewModel.resendOtp(activity) },
                     onResetOtpPhone = viewModel::resetOtpPhone,
                     onEmailSignIn = viewModel::signInEmail,
                     onCustomerEmailSignUp = viewModel::signUpCustomerEmail,
                     onJoinAsPartnerClick = viewModel::openJoinAsPartner,
                     onBrowseGuestClick = viewModel::continueAsGuest,
                     onSupportClick = viewModel::openSupportAndLegal,
+                    onDemoSignInClick = viewModel::signInAsDemoUser,
                 )
             }
             else -> {
@@ -320,13 +384,7 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
                                                 catalogState = state.catalogState,
                                                 onSelectLocality = viewModel::selectLocality,
                                                 onCheckManualLocality = viewModel::checkManualLocalityInput,
-                                                onRequestApproxLocation = {
-                                                    if (LocationHelper.hasCoarseLocationPermission(context)) {
-                                                        viewModel.applyApproxLocation(LocationHelper.getLastApproximateLocation(context))
-                                                    } else {
-                                                        coarseLocationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                                                    }
-                                                },
+                                                onRequestApproxLocation = requestOrDetectLocation,
                                                 onSelectCategory = viewModel::selectCategory,
                                                 onToggleSoonest = viewModel::toggleSoonestFilter,
                                                 onSearchChange = viewModel::updateSearchQuery,
@@ -342,9 +400,20 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
                                                 onReportPartner = { partnerId ->
                                                     viewModel.reportContent("partner", partnerId, "Reported from profile")
                                                 },
-                                                onSignInClick = viewModel::openSignIn,
+                                                onSignInClick = { viewModel.openSignIn() },
                                                 onJoinAsPartner = viewModel::openJoinAsPartner,
                                                 onSwitchWorkspace = viewModel::switchWorkspace,
+                                                authBusy = state.authBusy,
+                                                onContinueWithGoogle = triggerGoogleSignIn,
+                                                detectedLocation = state.detectedLocation,
+                                                isDetectingLocation = state.isDetectingLocation,
+                                                onVerifyInGoogleMaps = { lat, lng, label ->
+                                                    LocationHelper.openInGoogleMaps(context, lat, lng, label)
+                                                },
+                                                onVerifyAreaInGoogleMaps = { query ->
+                                                    LocationHelper.openAreaInGoogleMaps(context, query)
+                                                },
+                                                onDemoSignInClick = viewModel::signInAsDemoUser,
                                             )
                                         }
                                         composable(PortalRoutes.CUSTOMER_BOOKINGS) {
@@ -352,7 +421,7 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
                                                 session = state.session,
                                                 bookingsState = state.bookingsState,
                                                 onRetry = viewModel::refreshActiveWorkspaceData,
-                                                onSignInClick = viewModel::openSignIn,
+                                                onSignInClick = { viewModel.openSignIn() },
                                                 onOpenBooking = viewModel::openBookingDetail,
                                             )
                                         }
@@ -374,8 +443,10 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
                                                     }
                                                 },
                                                 onOpenSupportAndLegal = viewModel::openSupportAndLegal,
-                                                onSignInClick = viewModel::openSignIn,
+                                                onSignInClick = { viewModel.openSignIn() },
                                                 onSignOut = viewModel::signOut,
+                                                authBusy = state.authBusy,
+                                                onContinueWithGoogle = triggerGoogleSignIn,
                                             )
                                         }
                                         composable(PortalRoutes.PARTNER_JOBS) {
@@ -387,8 +458,11 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
                                                 },
                                                 onVerifyJobOtp = viewModel::verifyPartnerJobOtp,
                                                 onShareEnRouteLocation = { bookingId ->
-                                                    val loc = LocationHelper.getLastApproximateLocation(context)
-                                                    viewModel.updateEnRouteLocation(bookingId, true, loc?.lat, loc?.lng)
+                                                    coroutineScope.launch {
+                                                        val loc = LocationHelper.detectCurrentLocation(context)
+                                                            ?: LocationHelper.getLastApproximateLocation(context)
+                                                        viewModel.updateEnRouteLocation(bookingId, true, loc?.lat, loc?.lng)
+                                                    }
                                                 },
                                                 onProposeQuoteRevision = viewModel::proposeQuoteRevision,
                                             )
@@ -455,6 +529,29 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
                                                 },
                                                 onOpenSupportAndLegal = viewModel::openSupportAndLegal,
                                                 onSignOut = viewModel::signOut,
+                                                uploadedAadhaarPath = state.uploadedAadhaarPath,
+                                                uploadedPanPath = state.uploadedPanPath,
+                                                onUploadAadhaarUri = viewModel::uploadAadhaarPhoto,
+                                                onUploadPanUri = viewModel::uploadPanPhoto,
+                                                onSubmitExtendedRegistration = { legalFullName, dob, expertise, bio, submitForReview, primaryLocId, localityIds, expYears, languages, rates, bName, bAcc, ifsc, hourlyPaise ->
+                                                    viewModel.submitPartnerOnboarding(
+                                                        displayName = legalFullName,
+                                                        bio = bio,
+                                                        submitForReview = submitForReview,
+                                                        primaryLocalityId = primaryLocId,
+                                                        serviceLocalityIds = localityIds,
+                                                        experienceYears = expYears,
+                                                        languages = languages,
+                                                        serviceRates = rates,
+                                                        legalFullName = legalFullName,
+                                                        dateOfBirth = dob,
+                                                        expertiseField = expertise,
+                                                        bankName = bName,
+                                                        bankAccountNumber = bAcc,
+                                                        ifscCode = ifsc,
+                                                        customHourlyRatePaise = hourlyPaise,
+                                                    )
+                                                },
                                             )
                                         }
                                         composable(PortalRoutes.OPERATIONS_ROOT) {
@@ -491,6 +588,14 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
             initialCategory = category,
             categories = categories,
             locality = locality,
+            detectedLocation = state.detectedLocation,
+            onRequestApproxLocation = requestOrDetectLocation,
+            onVerifyInGoogleMaps = { lat, lng, label ->
+                LocationHelper.openInGoogleMaps(context, lat, lng, label)
+            },
+            onVerifyAreaInGoogleMaps = { query ->
+                LocationHelper.openAreaInGoogleMaps(context, query)
+            },
             onDismiss = { pendingBookingTarget = null },
             onConfirmBooking = { categoryId, address, slotUtcIso, durationMins, isUrgent, idempotencyKey, notes ->
                 viewModel.createBooking(
@@ -512,10 +617,34 @@ fun NearSevaApp(viewModel: NearSevaViewModel) {
     if (state.showPartnerOnboardingModal) {
         PartnerOnboardingSheet(
             uploadedKycPath = state.uploadedKycPath,
+            uploadedAadhaarPath = state.uploadedAadhaarPath,
+            uploadedPanPath = state.uploadedPanPath,
             onDismiss = viewModel::closeJoinAsPartner,
             onUploadKycUri = viewModel::uploadKycPhoto,
+            onUploadAadhaarUri = viewModel::uploadAadhaarPhoto,
+            onUploadPanUri = viewModel::uploadPanPhoto,
             onSubmitKycConsent = viewModel::submitKycWithConsent,
-            onSubmitOnboarding = viewModel::submitPartnerOnboarding,
+            onSubmitOnboarding = { legalFullName, dob, expertise, hourlyPaise, categoryIds, bankName, bankAcc, ifsc, submitForReview ->
+                val rates = categoryIds.map { catId ->
+                    com.example.data.repository.ServiceRateInput(
+                        categoryId = catId,
+                        hourlyRatePaise = hourlyPaise,
+                    )
+                }
+                viewModel.submitPartnerOnboarding(
+                    displayName = legalFullName,
+                    bio = expertise,
+                    submitForReview = submitForReview,
+                    serviceRates = rates,
+                    legalFullName = legalFullName,
+                    dateOfBirth = dob,
+                    expertiseField = expertise,
+                    bankName = bankName,
+                    bankAccountNumber = bankAcc,
+                    ifscCode = ifsc,
+                    customHourlyRatePaise = hourlyPaise,
+                )
+            },
         )
     }
 }

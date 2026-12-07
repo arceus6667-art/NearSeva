@@ -177,6 +177,17 @@ data class VerificationRecord(
     val status: String = "draft",
     val idRoute: String = "alt_govt_id",
     val kycDocPath: String? = null,
+    val aadhaarDocPath: String? = null,
+    val panDocPath: String? = null,
+    val legalFullName: String = "",
+    val dateOfBirth: String = "",
+    val expertiseField: String = "",
+    val acceptedCategories: List<String> = emptyList(),
+    val hourlyRatePaise: Int = 24900,
+    val bankName: String = "",
+    val bankAccountNumber: String = "",
+    val ifscCode: String = "",
+    val maskedBankLabel: String = "Not linked",
     val opaqueProviderRef: String? = null,
     val nextActionHint: String? = null,
     val rejectionReason: String? = null,
@@ -285,11 +296,25 @@ data class PartnerServiceRateRecord(
 data class PartnerProfilePrivateRecord(
     val userId: String = "",
     val displayName: String = "",
+    val legalFullName: String = "",
+    val dateOfBirth: String = "",
+    val expertiseField: String = "",
     val bio: String = "",
     val cityId: String = "",
     val primaryLocalityId: String = "",
     val serviceLocalityIds: List<String> = emptyList(),
     val avatarPath: String? = null,
+    val aadhaarDocPath: String? = null,
+    val panDocPath: String? = null,
+    val bankName: String = "",
+    val bankAccountNumber: String = "",
+    val ifscCode: String = "",
+    val maskedBankLabel: String = "Not linked",
+    val kycStatus: String = "draft",
+    val bankStatus: String = "pending",
+    val payoutsPaused: Boolean = true,
+    val nextActionHint: String? = null,
+    val rejectionReason: String? = null,
     val languages: List<String> = listOf("Marathi", "Hindi"),
     val hourlyRatePaise: Int = 24900,
     val minBillableMinutes: Int = 60,
@@ -368,3 +393,181 @@ object ApprovedReferenceCatalog {
         ServiceCategory("33333333-3333-4333-8333-333333333013", "cctv-smart-home", "CCTV & Smart Home", "सीसीटीव्ही व स्मार्ट होम", "सीसीटीवी और स्मार्ट होम", "security", 44900, 12, true, false, "appliances", 120, 90, listOf("Camera mounting", "DVR config", "App setup"), listOf("Fiber optic cabling")),
     )
 }
+
+object DemoPreviewCatalog {
+    const val DEMO_CUSTOMER_UID = "demo_customer_aarav_shirpur"
+    const val DEMO_CUSTOMER_NAME = "Aarav Patil (Demo User)"
+
+    val demoCustomerSession = com.example.core.SessionContext(
+        isAuthenticated = true,
+        userId = DEMO_CUSTOMER_UID,
+        email = "aarav.patil@nearseva.demo",
+        phone = "+91 98230 11223",
+        phoneVerified = true,
+        roles = setOf(com.example.core.Role.CUSTOMER),
+        isDemoPreview = true,
+    )
+
+    val samplePartners = listOf(
+        PublicPartner(
+            partnerId = "demo_partner_rajesh",
+            displayName = "Rajesh Mahajan",
+            bio = "Certified Electrician & AC technician serving Karvand Naka and nearby Shirpur colonies with genuine spares.",
+            cityId = ApprovedReferenceCatalog.SHIRPUR_CITY_ID,
+            primaryLocalityId = "22222222-2222-4222-8222-222222222001", // Karvand Naka
+            serviceLocalityIds = listOf(
+                "22222222-2222-4222-8222-222222222001",
+                "22222222-2222-4222-8222-222222222002",
+                "22222222-2222-4222-8222-222222222003",
+                "22222222-2222-4222-8222-222222222004",
+            ),
+            ratingAvg = 4.9,
+            reviewCount = 142,
+            isAvailableNow = true,
+            languages = listOf("Marathi", "Hindi", "English"),
+            hourlyRatePaise = 24900,
+            minBillableMinutes = 60,
+            acceptedCategories = listOf(
+                "33333333-3333-4333-8333-333333333001", // electrical
+                "33333333-3333-4333-8333-333333333003", // ac-appliance
+                "33333333-3333-4333-8333-333333333013", // cctv-smart-home
+            ),
+            experienceYears = 8,
+            verificationStatus = "verified",
+            nextSlotIst = "Today 4:30 PM IST",
+            approxDistanceKm = 0.6,
+            completedJobsCount = 215,
+            responseRatePercent = 99,
+        ),
+        PublicPartner(
+            partnerId = "demo_partner_suresh",
+            displayName = "Suresh Patil",
+            bio = "Master Plumber & RO Water Purifier specialist. Fast leak fixes, motor wiring, and TDS servicing.",
+            cityId = ApprovedReferenceCatalog.SHIRPUR_CITY_ID,
+            primaryLocalityId = "22222222-2222-4222-8222-222222222002", // Nimzari Naka
+            serviceLocalityIds = listOf(
+                "22222222-2222-4222-8222-222222222001",
+                "22222222-2222-4222-8222-222222222002",
+                "22222222-2222-4222-8222-222222222003",
+                "22222222-2222-4222-8222-222222222005",
+            ),
+            ratingAvg = 4.8,
+            reviewCount = 96,
+            isAvailableNow = true,
+            languages = listOf("Marathi", "Hindi"),
+            hourlyRatePaise = 24900,
+            minBillableMinutes = 60,
+            acceptedCategories = listOf(
+                "33333333-3333-4333-8333-333333333002", // plumbing
+                "33333333-3333-4333-8333-333333333006", // ro-purifier
+            ),
+            experienceYears = 6,
+            verificationStatus = "verified",
+            nextSlotIst = "Today 5:15 PM IST",
+            approxDistanceKm = 1.1,
+            completedJobsCount = 148,
+            responseRatePercent = 97,
+        ),
+        PublicPartner(
+            partnerId = "demo_partner_mahesh",
+            displayName = "Mahesh Sutar",
+            bio = "Experienced carpenter for wardrobe hinges, modular kitchen fittings, door locks, and custom wood repairs.",
+            cityId = ApprovedReferenceCatalog.SHIRPUR_CITY_ID,
+            primaryLocalityId = "22222222-2222-4222-8222-222222222003", // Main Road & Market Yard
+            serviceLocalityIds = ApprovedReferenceCatalog.shirpurLocalities.map { it.id },
+            ratingAvg = 4.7,
+            reviewCount = 74,
+            isAvailableNow = false,
+            languages = listOf("Marathi", "Hindi"),
+            hourlyRatePaise = 29900,
+            minBillableMinutes = 60,
+            acceptedCategories = listOf(
+                "33333333-3333-4333-8333-333333333005", // carpentry
+                "33333333-3333-4333-8333-333333333011", // painting
+            ),
+            experienceYears = 9,
+            verificationStatus = "verified",
+            nextSlotIst = "Tomorrow 10:00 AM IST",
+            approxDistanceKm = 1.4,
+            completedJobsCount = 112,
+            responseRatePercent = 96,
+        ),
+        PublicPartner(
+            partnerId = "demo_partner_priya",
+            displayName = "Priya Deshmukh",
+            bio = "Home Salon, Wellness & Deep Kitchen/Bathroom sanitization team serving families across Shirpur.",
+            cityId = ApprovedReferenceCatalog.SHIRPUR_CITY_ID,
+            primaryLocalityId = "22222222-2222-4222-8222-222222222004", // Shivaji Nagar
+            serviceLocalityIds = ApprovedReferenceCatalog.shirpurLocalities.map { it.id },
+            ratingAvg = 4.9,
+            reviewCount = 118,
+            isAvailableNow = true,
+            languages = listOf("Marathi", "Hindi", "English"),
+            hourlyRatePaise = 49900,
+            minBillableMinutes = 60,
+            acceptedCategories = listOf(
+                "33333333-3333-4333-8333-333333333009", // beauty-wellness
+                "33333333-3333-4333-8333-333333333007", // home-cleaning
+                "33333333-3333-4333-8333-333333333008", // bathroom-kitchen
+            ),
+            experienceYears = 5,
+            verificationStatus = "verified",
+            nextSlotIst = "Today 6:00 PM IST",
+            approxDistanceKm = 0.9,
+            completedJobsCount = 189,
+            responseRatePercent = 99,
+        ),
+        PublicPartner(
+            partnerId = "demo_partner_vikram",
+            displayName = "Vikram Jadhav",
+            bio = "Pest Control, Interior Painting & CCTV setup specialist for homes and shops in Shirpur.",
+            cityId = ApprovedReferenceCatalog.SHIRPUR_CITY_ID,
+            primaryLocalityId = "22222222-2222-4222-8222-222222222005", // Patel Nagar
+            serviceLocalityIds = ApprovedReferenceCatalog.shirpurLocalities.map { it.id },
+            ratingAvg = 4.8,
+            reviewCount = 63,
+            isAvailableNow = true,
+            languages = listOf("Marathi", "Hindi"),
+            hourlyRatePaise = 39900,
+            minBillableMinutes = 60,
+            acceptedCategories = listOf(
+                "33333333-3333-4333-8333-333333333010", // pest-control
+                "33333333-3333-4333-8333-333333333011", // painting
+                "33333333-3333-4333-8333-333333333012", // salon-grooming
+                "33333333-3333-4333-8333-333333333013", // cctv-smart-home
+            ),
+            experienceYears = 7,
+            verificationStatus = "verified",
+            nextSlotIst = "Today 5:30 PM IST",
+            approxDistanceKm = 1.6,
+            completedJobsCount = 94,
+            responseRatePercent = 98,
+        ),
+    )
+
+    val initialSampleBookings = listOf(
+        Booking(
+            id = "demo_booking_101",
+            bookingCode = "NS-4821",
+            bookingToken = "NS-4821",
+            customerId = DEMO_CUSTOMER_UID,
+            partnerId = "demo_partner_rajesh",
+            cityId = ApprovedReferenceCatalog.SHIRPUR_CITY_ID,
+            localityId = "22222222-2222-4222-8222-222222222001",
+            categoryId = "33333333-3333-4333-8333-333333333001",
+            serviceAddress = "Near Karvand Naka Bus Stop, Shirpur 425405",
+            scheduledStartUtc = "2026-12-07T11:30:00Z",
+            scheduledEndUtc = "2026-12-07T12:30:00Z",
+            status = "accepted",
+            isUrgent = false,
+            durationMinutes = 60,
+            acceptedRatePaise = 24900,
+            labourAmountPaise = 24900,
+            platformFeePaise = 2900,
+            taxAmountPaise = 5004,
+            quotedPricePaise = 32804,
+            notes = "Living room ceiling fan regulator + 2 switchboard sockets",
+        ),
+    )
+}
+

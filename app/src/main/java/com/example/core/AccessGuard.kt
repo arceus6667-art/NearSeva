@@ -46,6 +46,7 @@ data class SessionContext(
     val mfaVerified: Boolean = false,
     val operationsCityIds: Set<String> = emptySet(),
     val partnerVerificationStatus: String? = null,
+    val isDemoPreview: Boolean = false,
 ) {
     val eligibleWorkspaces: List<Workspace>
         get() = buildList {

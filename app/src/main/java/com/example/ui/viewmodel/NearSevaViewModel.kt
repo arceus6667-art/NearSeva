@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.app.Activity
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -11,6 +12,7 @@ import com.example.core.ApproxLocation
 import com.example.core.AuthorizationDecision
 import com.example.core.DeepLinkTarget
 import com.example.core.LocalizationManager
+import com.example.core.Role
 import com.example.core.ServiceabilityResult
 import com.example.core.SessionContext
 import com.example.core.ShirpurServiceability
@@ -30,6 +32,7 @@ import com.example.data.repository.OperationsSnapshot
 import com.example.data.repository.PartnerWorkspaceSnapshot
 import com.example.data.repository.ServiceRateInput
 import com.example.data.repository.WeeklyAvailabilityInput
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +51,9 @@ data class NearSevaUiState(
     val showSupportAndLegalSheet: Boolean = false,
     val selectedLocalityId: String = ApprovedReferenceCatalog.shirpurLocalities.first().id,
     val manualLocationQuery: String = "",
+    val detectedLocation: ApproxLocation? = null,
+    val isDetectingLocation: Boolean = false,
+    val locationPermissionDenied: Boolean = false,
     val serviceabilityNotice: ServiceabilityResult? = null,
     val selectedCategoryId: String? = null,
     val searchQuery: String = "",
@@ -66,10 +72,13 @@ data class NearSevaUiState(
     val authMessage: String? = null,
     val actionBannerMessage: String? = null,
     val uploadedKycPath: String? = null,
+    val uploadedAadhaarPath: String? = null,
+    val uploadedPanPath: String? = null,
     val uploadedAvatarPath: String? = null,
     val kycConsentAccepted: Boolean = false,
     val permissionDeniedBanner: String? = null,
     val blockedPartnerIds: Set<String> = emptySet(),
+    val selectedLoginRole: Role = Role.CUSTOMER,
 )
 
 class NearSevaViewModel(
@@ -108,8 +117,13 @@ class NearSevaViewModel(
         viewModelScope.launch { localizationManager.setLanguage(language) }
     }
 
-    fun selectLocality(localityId: String) {
-        _uiState.update { it.copy(selectedLocalityId = localityId, serviceabilityNotice = null) }
+    fun selectLocality(localityId: String, clearNotice: Boolean = true) {
+        _uiState.update {
+            it.copy(
+                selectedLocalityId = localityId,
+                serviceabilityNotice = if (clearNotice) null else it.serviceabilityNotice,
+            )
+        }
         viewModelScope.launch {
             repository.saveSelectedLocality(localityId)
             refreshPublicCatalog()
@@ -126,7 +140,30 @@ class NearSevaViewModel(
             )
         }
         if (res.matchedLocalityId != null) {
-            selectLocality(res.matchedLocalityId)
+            selectLocality(res.matchedLocalityId, clearNotice = false)
+        }
+    }
+
+    fun startLocationDetection() {
+        _uiState.update {
+            it.copy(
+                isDetectingLocation = true,
+                locationPermissionDenied = false,
+            )
+        }
+    }
+
+    fun onLocationPermissionDenied() {
+        _uiState.update {
+            it.copy(
+                isDetectingLocation = false,
+                locationPermissionDenied = true,
+                serviceabilityNotice = ServiceabilityResult(
+                    isServiceable = false,
+                    matchedLocalityId = null,
+                    message = "Location permission denied. You can choose a Shirpur area manually.",
+                ),
+            )
         }
     }
 
@@ -134,24 +171,28 @@ class NearSevaViewModel(
         if (loc == null) {
             _uiState.update {
                 it.copy(
+                    isDetectingLocation = false,
                     serviceabilityNotice = ServiceabilityResult(
                         false,
                         null,
-                        "Approximate location unavailable. You can always browse Shirpur manually.",
-                    )
+                        "GPS / Google Location unavailable. Enable location or select your Shirpur area manually.",
+                    ),
                 )
             }
             return
         }
-        val res = ShirpurServiceability.checkCoordinates(loc.lat, loc.lng)
+        val res = ShirpurServiceability.checkCoordinates(loc.lat, loc.lng, loc.geocodedAddress)
         _uiState.update { state ->
             state.copy(
+                isDetectingLocation = false,
+                locationPermissionDenied = false,
+                detectedLocation = loc,
                 serviceabilityNotice = res,
                 selectedLocalityId = res.matchedLocalityId ?: state.selectedLocalityId,
             )
         }
         if (res.matchedLocalityId != null) {
-            selectLocality(res.matchedLocalityId)
+            selectLocality(res.matchedLocalityId, clearNotice = false)
         }
     }
 
@@ -173,8 +214,20 @@ class NearSevaViewModel(
         _uiState.update { it.copy(showSignInScreen = false, authMessage = null) }
     }
 
-    fun openSignIn() {
-        _uiState.update { it.copy(showSignInScreen = true, authMessage = null) }
+    fun selectLoginRole(role: Role) {
+        if (role == Role.CUSTOMER || role == Role.PARTNER) {
+            _uiState.update { it.copy(selectedLoginRole = role, authMessage = null) }
+        }
+    }
+
+    fun openSignIn(initialRole: Role = Role.CUSTOMER) {
+        _uiState.update {
+            it.copy(
+                showSignInScreen = true,
+                selectedLoginRole = initialRole,
+                authMessage = null,
+            )
+        }
     }
 
     fun openSupportAndLegal() {
@@ -191,7 +244,8 @@ class NearSevaViewModel(
             _uiState.update {
                 it.copy(
                     showSignInScreen = true,
-                    authMessage = "Sign in with mobile OTP or email first to start partner onboarding in Shirpur.",
+                    selectedLoginRole = Role.PARTNER,
+                    authMessage = "Sign in as a Service Partner to register and accept jobs in Shirpur.",
                 )
             }
         } else {
@@ -247,23 +301,36 @@ class NearSevaViewModel(
         }
     }
 
-    fun sendOtp(phoneDigits: String) {
+    fun sendOtp(phoneDigits: String, activity: Activity? = null, resend: Boolean = false) {
         val cleaned = phoneDigits.filter { it.isDigit() }
         if (cleaned.length < 10) {
             _uiState.update { it.copy(authMessage = "Enter a valid 10-digit Indian mobile number.") }
             return
         }
+        val clean10 = cleaned.takeLast(10)
         viewModelScope.launch {
             _uiState.update { it.copy(authBusy = true, authMessage = null) }
-            when (val res = repository.sendMobileOtp(cleaned.takeLast(10))) {
-                is RemoteResult.Ok -> _uiState.update {
-                    it.copy(authBusy = false, otpSentToPhone = cleaned.takeLast(10), authMessage = "OTP sent to +91 ${cleaned.takeLast(10)}")
+            when (val res = repository.sendMobileOtp(clean10, activity = activity, resend = resend)) {
+                is NearSevaRepository.PhoneOtpStartResult.CodeSent -> _uiState.update {
+                    it.copy(
+                        authBusy = false,
+                        otpSentToPhone = clean10,
+                        authMessage = "OTP sent via SMS to ${res.phoneE164}",
+                    )
                 }
-                is RemoteResult.Offline -> _uiState.update { it.copy(authBusy = false, authMessage = "Offline: check your internet connection.") }
-                is RemoteResult.Forbidden -> _uiState.update { it.copy(authBusy = false, authMessage = res.message) }
-                is RemoteResult.Failure -> _uiState.update { it.copy(authBusy = false, authMessage = res.message) }
+                is NearSevaRepository.PhoneOtpStartResult.AutoVerified -> {
+                    handleAuthResult(RemoteResult.Ok(res.session))
+                }
+                is NearSevaRepository.PhoneOtpStartResult.Failed -> _uiState.update {
+                    it.copy(authBusy = false, authMessage = res.message)
+                }
             }
         }
+    }
+
+    fun resendOtp(activity: Activity? = null) {
+        val phone = _uiState.value.otpSentToPhone ?: return
+        sendOtp(phoneDigits = phone, activity = activity, resend = true)
     }
 
     fun resetOtpPhone() {
@@ -290,6 +357,48 @@ class NearSevaViewModel(
             _uiState.update { it.copy(authBusy = true, authMessage = null) }
             handleAuthResult(repository.signUpCustomer(email, password, fullName))
         }
+    }
+
+    fun signInAsDemoUser() {
+        val demoSession = com.example.data.model.DemoPreviewCatalog.demoCustomerSession
+        _uiState.update {
+            it.copy(
+                authBusy = false,
+                session = demoSession,
+                activeWorkspace = Workspace.CUSTOMER,
+                showSignInScreen = false,
+                showMfaScreen = false,
+                authMessage = null,
+                actionBannerMessage = "Previewing as ${com.example.data.model.DemoPreviewCatalog.DEMO_CUSTOMER_NAME}",
+            )
+        }
+        refreshPublicCatalog()
+        refreshActiveWorkspaceData()
+    }
+
+    fun startGoogleSignIn() {
+        _uiState.update { it.copy(authBusy = true, authMessage = null) }
+    }
+
+    fun onGoogleUserAuthenticated(user: FirebaseUser) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(authBusy = true, authMessage = null) }
+            handleAuthResult(repository.onGoogleSignInSuccess(user))
+        }
+    }
+
+    fun onGoogleAuthError(message: String) {
+        _uiState.update {
+            it.copy(
+                authBusy = false,
+                authMessage = message,
+                actionBannerMessage = if (!it.showSignInScreen) message else it.actionBannerMessage,
+            )
+        }
+    }
+
+    fun onGoogleAuthCancelled() {
+        _uiState.update { it.copy(authBusy = false) }
     }
 
     fun verifyStaffMfa(totpCode: String) {
@@ -518,9 +627,46 @@ class NearSevaViewModel(
         val session = _uiState.value.session
         viewModelScope.launch {
             _uiState.update { it.copy(actionBannerMessage = "Compressing & uploading ID photo…") }
-            when (val res = repository.uploadCompressedKycPhoto(session, uri)) {
+            when (val res = repository.uploadCompressedKycPhoto(session, uri, docType = "kyc")) {
                 is RemoteResult.Ok -> _uiState.update {
-                    it.copy(uploadedKycPath = res.value, actionBannerMessage = "ID photo stored securely in private storage.")
+                    it.copy(uploadedKycPath = res.value, actionBannerMessage = "ID photo stored securely.")
+                }
+                is RemoteResult.Offline -> _uiState.update { it.copy(actionBannerMessage = "Offline: upload failed.") }
+                is RemoteResult.Forbidden -> _uiState.update { it.copy(permissionDeniedBanner = res.message) }
+                is RemoteResult.Failure -> _uiState.update { it.copy(actionBannerMessage = res.message) }
+            }
+        }
+    }
+
+    fun uploadAadhaarPhoto(uri: Uri) {
+        val session = _uiState.value.session
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionBannerMessage = "Attaching Aadhaar card photo…") }
+            when (val res = repository.uploadCompressedKycPhoto(session, uri, docType = "aadhaar")) {
+                is RemoteResult.Ok -> _uiState.update {
+                    it.copy(
+                        uploadedAadhaarPath = res.value,
+                        uploadedKycPath = res.value,
+                        actionBannerMessage = "Aadhaar card photo attached for Admin verification.",
+                    )
+                }
+                is RemoteResult.Offline -> _uiState.update { it.copy(actionBannerMessage = "Offline: upload failed.") }
+                is RemoteResult.Forbidden -> _uiState.update { it.copy(permissionDeniedBanner = res.message) }
+                is RemoteResult.Failure -> _uiState.update { it.copy(actionBannerMessage = res.message) }
+            }
+        }
+    }
+
+    fun uploadPanPhoto(uri: Uri) {
+        val session = _uiState.value.session
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionBannerMessage = "Attaching PAN card photo…") }
+            when (val res = repository.uploadCompressedKycPhoto(session, uri, docType = "pan")) {
+                is RemoteResult.Ok -> _uiState.update {
+                    it.copy(
+                        uploadedPanPath = res.value,
+                        actionBannerMessage = "PAN card photo attached for Admin verification.",
+                    )
                 }
                 is RemoteResult.Offline -> _uiState.update { it.copy(actionBannerMessage = "Offline: upload failed.") }
                 is RemoteResult.Forbidden -> _uiState.update { it.copy(permissionDeniedBanner = res.message) }
@@ -602,6 +748,13 @@ class NearSevaViewModel(
         weeklyAvailability: List<WeeklyAvailabilityInput>? = null,
         oneOffOverrides: List<OneOffOverrideInput>? = null,
         closeModalOnSuccess: Boolean = true,
+        legalFullName: String = displayName,
+        dateOfBirth: String = "",
+        expertiseField: String = "",
+        bankName: String = "",
+        bankAccountNumber: String = "",
+        ifscCode: String = "",
+        customHourlyRatePaise: Int? = null,
     ) {
         viewModelScope.launch {
             when (
@@ -618,6 +771,15 @@ class NearSevaViewModel(
                     oneOffOverrides = oneOffOverrides,
                     kycDocPath = _uiState.value.uploadedKycPath,
                     submitForReview = submitForReview,
+                    legalFullName = legalFullName,
+                    dateOfBirth = dateOfBirth,
+                    expertiseField = expertiseField,
+                    aadhaarDocPath = _uiState.value.uploadedAadhaarPath,
+                    panDocPath = _uiState.value.uploadedPanPath,
+                    bankName = bankName,
+                    bankAccountNumber = bankAccountNumber,
+                    ifscCode = ifscCode,
+                    customHourlyRatePaise = customHourlyRatePaise,
                 )
             ) {
                 is RemoteResult.Ok -> {
@@ -626,7 +788,7 @@ class NearSevaViewModel(
                             session = res.value,
                             showPartnerOnboardingModal = if (closeModalOnSuccess) false else it.showPartnerOnboardingModal,
                             activeWorkspace = Workspace.PARTNER,
-                            actionBannerMessage = if (submitForReview) "Saved & submitted for Shirpur Operations review." else "Onboarding progress saved. Resume anytime.",
+                            actionBannerMessage = if (submitForReview) "Submitted! Admin will review your Aadhaar, PAN & bank details to verify you." else "Partner details saved. You can finish submission anytime.",
                         )
                     }
                     refreshActiveWorkspaceData()
@@ -742,6 +904,9 @@ class NearSevaViewModel(
         when (result) {
             is RemoteResult.Ok -> {
                 val session = result.value
+                val loginAsPartner = _uiState.value.selectedLoginRole == Role.PARTNER &&
+                    !session.roles.contains(Role.OPERATIONS) &&
+                    (!session.roles.contains(Role.PARTNER) || session.partnerVerificationStatus == "draft")
                 _uiState.update {
                     it.copy(
                         authBusy = false,
@@ -749,8 +914,12 @@ class NearSevaViewModel(
                         activeWorkspace = chooseDefaultWorkspace(session),
                         showSignInScreen = false,
                         showMfaScreen = session.mfaRequiredForOperations,
+                        showPartnerOnboardingModal = loginAsPartner,
                         otpSentToPhone = null,
                         authMessage = null,
+                        actionBannerMessage = if (loginAsPartner) {
+                            "Complete your Govt ID, Aadhaar, PAN, Hourly Rate & Bank details to submit for Admin approval."
+                        } else it.actionBannerMessage,
                     )
                 }
                 refreshActiveWorkspaceData()
@@ -764,7 +933,7 @@ class NearSevaViewModel(
     private fun chooseDefaultWorkspace(session: SessionContext): Workspace {
         return when {
             session.mfaVerified && session.eligibleWorkspaces.contains(Workspace.OPERATIONS) -> Workspace.OPERATIONS
-            session.eligibleWorkspaces.contains(Workspace.PARTNER) && !session.eligibleWorkspaces.contains(Workspace.CUSTOMER) -> Workspace.PARTNER
+            session.roles.contains(Role.PARTNER) && session.eligibleWorkspaces.contains(Workspace.PARTNER) -> Workspace.PARTNER
             else -> Workspace.CUSTOMER
         }
     }

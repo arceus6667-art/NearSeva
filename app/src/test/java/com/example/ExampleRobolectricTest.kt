@@ -41,4 +41,31 @@ class ExampleRobolectricTest {
         assertTrue("Expected Rupee symbol, got: $inr", inr.contains("₹"))
         assertTrue("Expected 199, got: $inr", inr.contains("199"))
     }
+
+    @Test
+    fun `shirpur serviceability auto matches Karvand Naka Nimzari Naka and flags outside coverage`() {
+        val karvand = com.example.core.ShirpurServiceability.checkCoordinates(
+            lat = 21.3540,
+            lng = 74.8810,
+            geocodedAddress = "Karvand Naka, Shirpur, Maharashtra 425405",
+        )
+        assertTrue(karvand.isServiceable)
+        assertEquals("22222222-2222-4222-8222-222222222001", karvand.matchedLocalityId)
+        assertEquals("Karvand Naka", karvand.matchedLocalityName)
+
+        val nimzari = com.example.core.ShirpurServiceability.checkCoordinates(
+            lat = 21.3447,
+            lng = 74.8725,
+            geocodedAddress = null,
+        )
+        assertTrue(nimzari.isServiceable)
+        assertEquals("22222222-2222-4222-8222-222222222002", nimzari.matchedLocalityId)
+
+        val mumbai = com.example.core.ShirpurServiceability.checkCoordinates(
+            lat = 19.0760,
+            lng = 72.8777,
+            geocodedAddress = "Mumbai, Maharashtra",
+        )
+        assertTrue(!mumbai.isServiceable)
+    }
 }

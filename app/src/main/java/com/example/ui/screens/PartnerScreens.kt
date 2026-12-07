@@ -60,6 +60,7 @@ import com.example.core.AppLanguage
 import com.example.core.BookingStateMachine
 import com.example.core.DateTimeUtil
 import com.example.core.MoneyFormatter
+import com.example.core.PartnerCommissionCalculator
 import com.example.core.PartnerVerificationState
 import com.example.data.model.ApprovedReferenceCatalog
 import com.example.data.model.Booking
@@ -174,7 +175,10 @@ fun PartnerJobsScreen(
                 } else {
                     items(filtered, key = { it.id }) { job ->
                         val grossLabour = if (job.labourAmountPaise > 0) job.labourAmountPaise else job.quotedPricePaise
-                        val (gross, fee, net) = BookingStateMachine.calculatePartnerFeePreview(grossLabour, 800)
+                        val perOrder = PartnerCommissionCalculator.calculatePerOrder(grossLabour)
+                        val gross = perOrder.orderAmountPaise
+                        val fee = perOrder.totalDeductionPaise
+                        val net = perOrder.partnerNetPaise
                         val addressVisible = BookingStateMachine.isAddressReleasedToPartner(job.status)
 
                         Card(
@@ -694,10 +698,14 @@ fun PartnerEarningsScreen(
             is UiState.Error -> item { ErrorRetryCard(partnerState.message, onRetry) }
             is UiState.Success -> {
                 val payoutAccount = partnerState.data.payoutAccount
+                val profile = partnerState.data.partnerProfile
                 val bankState = PartnerVerificationState.fromKey(payoutAccount?.status ?: "pending")
                 val captured = partnerState.data.payments.filter { it.status == "captured" || it.status == "paid" }
-                val totalGrossPaise = captured.sumOf { it.amountPaise }
-                val (_, totalFeePaise, totalNetPaise) = BookingStateMachine.calculatePartnerFeePreview(totalGrossPaise, 800)
+                val summary = PartnerCommissionCalculator.calculatePartnerSummary(
+                    partnerId = profile?.userId ?: "partner",
+                    displayName = profile?.legalFullName?.ifBlank { profile.displayName } ?: "Partner",
+                    orderAmountsPaise = captured.map { it.amountPaise },
+                )
                 val completedCount = partnerState.data.jobs.count { it.status == "completed" }
 
                 item {
@@ -713,6 +721,13 @@ fun PartnerEarningsScreen(
                                 Text(
                                     text = "Payout Account: ${payoutAccount?.maskedAccountLabel ?: "Not linked"}",
                                     style = MaterialTheme.typography.titleMedium,
+                                )
+                            }
+                            if (!payoutAccount?.ifscCode.isNullOrBlank() || !payoutAccount?.bankName.isNullOrBlank()) {
+                                Text(
+                                    text = "${payoutAccount?.bankName.orEmpty()} • IFSC: ${payoutAccount?.ifscCode.orEmpty()}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = InkSecondary,
                                 )
                             }
                             Text(
@@ -739,7 +754,7 @@ fun PartnerEarningsScreen(
                         colors = CardDefaults.cardColors(containerColor = PureWhite),
                         border = BorderStroke(1.dp, BorderHairline),
                     ) {
-                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -747,7 +762,7 @@ fun PartnerEarningsScreen(
                                 Column {
                                     Text(stringResource(R.string.partner_total_earned), color = InkSecondary)
                                     Text(
-                                        text = MoneyFormatter.formatPaise(totalNetPaise),
+                                        text = MoneyFormatter.formatPaise(summary.partnerNetEarningsPaise),
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = MintPrimary,
                                     )
@@ -761,11 +776,38 @@ fun PartnerEarningsScreen(
                                     )
                                 }
                             }
-                            Text(
-                                text = "Gross captured: ${MoneyFormatter.formatPaise(totalGrossPaise)} • 8% platform deduction: -${MoneyFormatter.formatPaise(totalFeePaise)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = InkMuted,
-                            )
+                            Surface(
+                                color = MintSoftSurface,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "Commission Breakdown (Gross ${MoneyFormatter.formatPaise(summary.totalGrossEarningsPaise)})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = OnMintContainer,
+                                    )
+                                    Text(
+                                        text = "• 5% Admin Commission (orders): -${MoneyFormatter.formatPaise(summary.fivePercentAdminPaise)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkPrimary,
+                                    )
+                                    Text(
+                                        text = "• App Base Fee (₹20 × ${summary.totalOrders} orders): -${MoneyFormatter.formatPaise(summary.ownerFixedTotalPaise)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkPrimary,
+                                    )
+                                    Text(
+                                        text = if (summary.thresholdBonusTriggered) {
+                                            "• After ₹15,000 Owner Commission: -₹1,000 (Active)"
+                                        } else {
+                                            "• After ₹15,000 Owner Commission: ₹0 (${MoneyFormatter.formatPaise(summary.remainingToThresholdPaise)} away)"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (summary.thresholdBonusTriggered) StatusDanger else InkSecondary,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

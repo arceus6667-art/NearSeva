@@ -132,6 +132,9 @@ service cloud.firestore {
              !('aadhaarOtp' in data) &&
              isValidId(data.partnerId) &&
              isValidBoundedString(data.displayName, 1, 120) &&
+             isValidOptionalString(data, 'legalFullName', 120) &&
+             isValidOptionalString(data, 'dateOfBirth', 24) &&
+             isValidOptionalString(data, 'expertiseField', 200) &&
              isValidOptionalString(data, 'bio', 600) &&
              isValidId(data.cityId) &&
              isValidId(data.primaryLocalityId) &&
@@ -142,15 +145,20 @@ service cloud.firestore {
              data.minBillableMinutes is int && data.minBillableMinutes >= 30 && data.minBillableMinutes <= 480 &&
              isValidBoundedStringList(data.acceptedCategories, 20) &&
              data.kycStatus in ['draft', 'pending', 'under_review', 'action_required', 'verified', 'rejected'] &&
-             data.idRoute in ['alt_govt_id'] &&
+             data.idRoute in ['alt_govt_id', 'aadhaar_pan_kyc'] &&
              data.kycConsentAccepted is bool &&
              isValidOptionalString(data, 'kycDocRef', 512) &&
+             isValidOptionalString(data, 'aadhaarDocRef', 512) &&
+             isValidOptionalString(data, 'panDocRef', 512) &&
              isValidOptionalString(data, 'opaqueProviderRef', 200) &&
              isValidOptionalString(data, 'nextActionHint', 400) &&
              isValidOptionalString(data, 'rejectionReason', 400) &&
              data.bankStatus in ['pending', 'under_review', 'action_required', 'verified', 'rejected'] &&
              data.payoutsPaused is bool &&
              isValidBoundedString(data.maskedBankLabel, 1, 64) &&
+             isValidOptionalString(data, 'bankName', 120) &&
+             isValidOptionalString(data, 'bankAccountNumber', 32) &&
+             isValidOptionalString(data, 'ifscCode', 20) &&
              data.published is bool &&
              data.suspended is bool &&
              isValidOptionalString(data, 'suspendedReason', 400) &&
@@ -456,12 +464,15 @@ service cloud.firestore {
                          'serviceRates', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'partnerId', 'displayName', 'bio', 'cityId', 'primaryLocalityId',
+                         'partnerId', 'displayName', 'legalFullName', 'dateOfBirth',
+                         'expertiseField', 'bio', 'cityId', 'primaryLocalityId',
                          'serviceLocalityIds', 'languages', 'experienceYears',
                          'hourlyRatePaise', 'minBillableMinutes', 'acceptedCategories',
                          'kycStatus', 'idRoute', 'kycConsentAccepted', 'kycDocRef',
+                         'aadhaarDocRef', 'panDocRef',
                          'opaqueProviderRef', 'nextActionHint', 'rejectionReason',
-                         'bankStatus', 'payoutsPaused', 'maskedBankLabel', 'published',
+                         'bankStatus', 'payoutsPaused', 'maskedBankLabel',
+                         'bankName', 'bankAccountNumber', 'ifscCode', 'published',
                          'suspended', 'suspendedReason', 'availableNow', 'avatarRef',
                          'availabilitySlots', 'oneOffSlots', 'serviceRates',
                          'createdAt', 'updatedAt'
@@ -497,11 +508,14 @@ service cloud.firestore {
                            incoming().published == existing().published &&
                            incoming().suspended == existing().suspended &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
-                             'displayName', 'bio', 'primaryLocalityId', 'serviceLocalityIds',
+                             'displayName', 'legalFullName', 'dateOfBirth', 'expertiseField',
+                             'bio', 'primaryLocalityId', 'serviceLocalityIds',
                              'languages', 'experienceYears', 'hourlyRatePaise',
                              'minBillableMinutes', 'acceptedCategories', 'availableNow',
                              'avatarRef', 'kycConsentAccepted', 'idRoute', 'kycDocRef',
-                             'kycStatus', 'maskedBankLabel', 'bankStatus', 'payoutsPaused',
+                             'aadhaarDocRef', 'panDocRef',
+                             'kycStatus', 'maskedBankLabel', 'bankName', 'bankAccountNumber',
+                             'ifscCode', 'bankStatus', 'payoutsPaused',
                              'nextActionHint', 'availabilitySlots', 'oneOffSlots',
                              'serviceRates', 'updatedAt'
                            ])

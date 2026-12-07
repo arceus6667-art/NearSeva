@@ -1,8 +1,8 @@
 <resources>
     <string name="app_name">NearSeva</string>
-    <string name="env_banner_dev">विकास वातावरण • चाचणी डेटा सक्रिय</string>
+    <string name="env_banner_dev">विकास वातावरण • थेट Firebase</string>
     <string name="env_banner_staging">स्टेजिंग वातावरण • चाचणी सँडबॉक्स</string>
-    <string name="env_banner_unconfigured">बॅकएंड क्रेडेन्शियल्स सेट नाहीत. AI Studio Secrets मध्ये SUPABASE_URL आणि SUPABASE_ANON_KEY सेट करा.</string>
+    <string name="env_banner_unconfigured">Firebase बॅकएंड अद्याप सेट नाही. google-services.json तपासा.</string>
     <string name="nav_home">मुख्यपृष्ठ</string>
     <string name="nav_bookings">बुकिंग्ज</string>
     <string name="nav_profile">प्रोफाइल</string>
@@ -22,17 +22,26 @@
     <string name="language_hindi">हिन्दी</string>
     <string name="sign_in_title">साइन इन करा</string>
     <string name="sign_in_subtitle">शिरपूरमधील विश्वासार्ह घरगुती सेवा बुक करा</string>
+    <string name="continue_with_google">Google सह पुढे जा</string>
+    <string name="google_sign_in_hint">नवीन आणि जुन्या ग्राहकांसाठी सर्वात जलद साइन-इन</string>
+    <string name="or_divider">किंवा</string>
+    <string name="phone_sign_in_title">मोबाईल क्रमांक OTP</string>
     <string name="phone_label">मोबाईल क्रमांक (+91)</string>
     <string name="phone_hint">98765 43210</string>
     <string name="send_otp_button">OTP पाठवा</string>
     <string name="otp_label">६-अंकी पडताळणी कोड</string>
     <string name="verify_otp_button">पडताळा आणि पुढे जा</string>
     <string name="resend_otp">मोबाईल क्रमांक बदला</string>
-    <string name="other_sign_in_options">इतर साइन-इन पर्याय</string>
+    <string name="other_sign_in_options">ईमेल आणि पासवर्ड</string>
+    <string name="auth_tab_existing_user">साइन इन</string>
+    <string name="auth_tab_new_user">नवीन वापरकर्ता? नोंदणी करा</string>
+    <string name="auth_existing_user_hint">आधीपासून खाते आहे? खाली ईमेलने साइन इन करा.</string>
+    <string name="auth_new_user_hint">पहिल्यांदाच येत आहात? खाते तयार करण्यासाठी हा फॉर्म भरा.</string>
     <string name="email_label">ईमेल पत्ता</string>
-    <string name="password_label">पासवर्ड</string>
+    <string name="password_label">पासवर्ड (किमान ६ अक्षरे)</string>
     <string name="email_sign_in_button">ईमेलने साइन इन करा</string>
     <string name="email_sign_up_button">नवीन ग्राहक खाते तयार करा</string>
+    <string name="email_partner_sign_up_button">नवीन पार्टनर खाते तयार करा</string>
     <string name="full_name_label">पूर्ण नाव</string>
     <string name="join_as_partner">पार्टनर म्हणून सामील व्हा</string>
     <string name="join_as_partner_subtitle">तुमचे तासाचे दर आणि शिरपूर वेळापत्रक ठरवा</string>
@@ -179,4 +188,16 @@
     <string name="verif_state_under_review">तपासणी सुरू</string>
     <string name="resume_later_save">मसुदा जतन करा (नंतर पूर्ण करा)</string>
     <string name="select_avatar_button">प्रोफाइल फोटो अपलोड करा</string>
+
+    <!-- Auto Location & Google Maps Verification -->
+    <string name="location_auto_title">Google Maps द्वारे ऑटो-लोकेशन पडताळणी</string>
+    <string name="location_auto_subtitle">करवंद नाका, निमझरी नाका आणि शिरपूर परिसर आपोआप ओळखते</string>
+    <string name="location_detect_cta">लोकेशन ऑटो-डिटेक्ट करा</string>
+    <string name="location_detecting">GPS आणि Google Maps वरून परिसर तपासत आहे…</string>
+    <string name="location_verified_badge">ऑटो-पडताळलेले • शिरपूर</string>
+    <string name="location_outside_badge">शिरपूर सेवा क्षेत्राबाहेर</string>
+    <string name="location_verify_on_maps">Google Maps वर तपासा</string>
+    <string name="location_redetect">पुन्हा तपासा</string>
+    <string name="location_distance_away">%1$s • परिसर केंद्रापासून ~%2$.1f किमी</string>
+    <string name="location_fill_from_gps">GPS पत्ता वापरा</string>
 </resources>

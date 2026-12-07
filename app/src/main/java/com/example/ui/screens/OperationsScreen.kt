@@ -44,6 +44,7 @@ import com.example.core.AppLanguage
 import com.example.core.AuthorizationDecision
 import com.example.core.DateTimeUtil
 import com.example.core.MoneyFormatter
+import com.example.core.NearSevaCommissionPolicy
 import com.example.core.SessionContext
 import com.example.core.Workspace
 import com.example.data.model.ApprovedReferenceCatalog
@@ -175,6 +176,9 @@ fun OperationsPortalScreen(
             is UiState.Error -> ErrorRetryCard(operationsState.message, onRetry)
             is UiState.Success -> {
                 val snap = operationsState.data
+                val recordsByPartnerId = remember(snap.partnerRecords) {
+                    snap.partnerRecords.associateBy { it.userId }
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
@@ -182,7 +186,29 @@ fun OperationsPortalScreen(
                 ) {
                     when (selectedTab) {
                         0 -> {
-                            if (snap.verifications.isEmpty()) {
+                            val itemsToShow = if (snap.partnerRecords.isNotEmpty()) {
+                                snap.partnerRecords
+                            } else {
+                                snap.verifications.map { v ->
+                                    com.example.data.model.PartnerProfilePrivateRecord(
+                                        userId = v.partnerId,
+                                        displayName = v.legalFullName.ifBlank { "Partner ${v.partnerId.take(8)}" },
+                                        legalFullName = v.legalFullName,
+                                        dateOfBirth = v.dateOfBirth,
+                                        expertiseField = v.expertiseField,
+                                        hourlyRatePaise = v.hourlyRatePaise,
+                                        aadhaarDocPath = v.aadhaarDocPath,
+                                        panDocPath = v.panDocPath,
+                                        bankName = v.bankName,
+                                        bankAccountNumber = v.bankAccountNumber,
+                                        ifscCode = v.ifscCode,
+                                        maskedBankLabel = v.maskedBankLabel,
+                                        kycStatus = v.status,
+                                        acceptedCategories = v.acceptedCategories,
+                                    )
+                                }
+                            }
+                            if (itemsToShow.isEmpty()) {
                                 item {
                                     StateIllustrationCard(
                                         drawableRes = R.drawable.img_partner_onboarding,
@@ -191,28 +217,146 @@ fun OperationsPortalScreen(
                                     )
                                 }
                             } else {
-                                items(snap.verifications, key = { it.partnerId }) { v ->
+                                items(itemsToShow, key = { it.userId }) { rec ->
+                                    val categoryLabels = rec.acceptedCategories.mapNotNull { catId ->
+                                        ApprovedReferenceCatalog.publishedCategories.find { it.id == catId }?.label(language)
+                                    }
+                                    val statusColor = when (rec.kycStatus) {
+                                        "verified" -> MintPrimary
+                                        "rejected", "suspended" -> StatusDanger
+                                        else -> SevaOrange
+                                    }
                                     Card(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("ops_partner_record_card"),
                                         colors = CardDefaults.cardColors(containerColor = PureWhite),
                                         border = BorderStroke(1.dp, BorderHairline),
                                     ) {
-                                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(text = "Partner: ${v.partnerId.take(8)}… (${v.idRoute})", style = MaterialTheme.typography.titleMedium)
-                                            Text(text = "Status: ${v.status}", color = MintPrimary)
-                                            v.opaqueProviderRef?.let {
-                                                Text(text = "Provider Ref: $it", style = MaterialTheme.typography.labelMedium, color = InkMuted)
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = rec.legalFullName.ifBlank { rec.displayName }.ifBlank { "Partner ${rec.userId.take(8)}" },
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = InkPrimary,
+                                                )
+                                                Surface(color = MintSoftSurface, shape = RoundedCornerShape(50)) {
+                                                    Text(
+                                                        text = rec.kycStatus.replace("_", " ").uppercase(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = statusColor,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "ID: ${rec.userId.take(10)}… • Published: ${if (rec.isPublished) "Yes" else "No"}${if (rec.isSuspended) " • SUSPENDED" else ""}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = InkMuted,
+                                            )
+                                            Surface(
+                                                color = SoftCanvas,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "Govt Legal Name: ${rec.legalFullName.ifBlank { "Not submitted" }}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = InkPrimary,
+                                                    )
+                                                    Text(
+                                                        text = "Date of Birth: ${rec.dateOfBirth.ifBlank { "Not submitted" }}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = InkSecondary,
+                                                    )
+                                                    Text(
+                                                        text = "Expertise: ${rec.expertiseField.ifBlank { categoryLabels.joinToString(", ").ifBlank { "Not specified" } }}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = InkSecondary,
+                                                    )
+                                                    Text(
+                                                        text = "Partner Hourly Rate: ${MoneyFormatter.formatPaise(rec.hourlyRatePaise)}/hr",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        color = MintPrimary,
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                color = SoftCanvas,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "KYC Documents",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = InkPrimary,
+                                                    )
+                                                    Text(
+                                                        text = "Aadhaar Card Photo: ${if (!rec.aadhaarDocPath.isNullOrBlank()) "Attached (${rec.aadhaarDocPath})" else "Missing"}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = if (!rec.aadhaarDocPath.isNullOrBlank()) MintPrimary else StatusDanger,
+                                                    )
+                                                    Text(
+                                                        text = "PAN Card Photo: ${if (!rec.panDocPath.isNullOrBlank()) "Attached (${rec.panDocPath})" else "Missing"}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = if (!rec.panDocPath.isNullOrBlank()) MintPrimary else StatusDanger,
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                color = SoftCanvas,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    Text(
+                                                        text = "Bank Payout Account (${rec.bankStatus})",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = InkPrimary,
+                                                    )
+                                                    Text(
+                                                        text = "Bank: ${rec.bankName.ifBlank { "Not submitted" }}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = InkSecondary,
+                                                    )
+                                                    Text(
+                                                        text = "Account No: ${rec.bankAccountNumber.ifBlank { rec.maskedBankLabel }} • IFSC: ${rec.ifscCode.ifBlank { "—" }}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = InkSecondary,
+                                                    )
+                                                }
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Button(
-                                                    onClick = { onAction("approve_partner", v.partnerId, "KYC & bank verified", null) },
+                                                    onClick = { onAction("approve_partner", rec.userId, "KYC, Aadhaar/PAN & bank verified", null) },
                                                     colors = ButtonDefaults.buttonColors(containerColor = MintPrimary),
-                                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("ops_approve_partner_button"),
                                                 ) {
                                                     Text(stringResource(R.string.ops_approve))
                                                 }
                                                 OutlinedButton(
-                                                    onClick = { onAction("reject_partner", v.partnerId, "ID photo unclear", null) },
+                                                    onClick = { onAction("reject_partner", rec.userId, "ID or bank details unclear", null) },
                                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                                 ) {
                                                     Text(stringResource(R.string.ops_reject))
@@ -220,13 +364,13 @@ fun OperationsPortalScreen(
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 OutlinedButton(
-                                                    onClick = { onAction("suspend_partner", v.partnerId, "Policy hold", true) },
+                                                    onClick = { onAction("suspend_partner", rec.userId, "Policy hold", true) },
                                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                                 ) {
                                                     Text(stringResource(R.string.ops_suspend), color = StatusDanger)
                                                 }
                                                 OutlinedButton(
-                                                    onClick = { onAction("reinstate_partner", v.partnerId, "Reviewed & reinstated", false) },
+                                                    onClick = { onAction("reinstate_partner", rec.userId, "Reviewed & reinstated", false) },
                                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                                 ) {
                                                     Text(stringResource(R.string.ops_reinstate))
@@ -330,24 +474,145 @@ fun OperationsPortalScreen(
                             }
                         }
                         3 -> {
-                            if (snap.payoutAccounts.isEmpty()) {
+                            val totalGross = snap.partnerFinancials.sumOf { it.totalGrossEarningsPaise }
+                            val totalAdminShare = snap.partnerFinancials.sumOf { it.totalAdminSharePaise }
+                            val totalOwnerShare = snap.partnerFinancials.sumOf { it.totalOwnerSharePaise }
+                            val thresholdPartnersCount = snap.partnerFinancials.count { it.thresholdBonusTriggered }
+                            item {
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ops_commission_summary_card"),
+                                    colors = CardDefaults.cardColors(containerColor = MintSoftSurface),
+                                    border = BorderStroke(1.dp, BorderHairline),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = "NearSeva Commission Ledger",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = OnMintContainer,
+                                        )
+                                        Text(
+                                            text = "Rules: 5% overall order (Admin only) + ₹20 fixed base/order (App) + ₹1,000 Owner commission after ₹15,000",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = InkSecondary,
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "Total Order Volume: ${MoneyFormatter.formatPaise(totalGross)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = InkPrimary,
+                                        )
+                                        Text(
+                                            text = "Admin Commission (5% of orders): ${MoneyFormatter.formatPaise(totalAdminShare)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MintPrimary,
+                                        )
+                                        Text(
+                                            text = "App / Owner Share (₹20 base/order + ₹1,000 >₹15k): ${MoneyFormatter.formatPaise(totalOwnerShare)}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = SevaOrange,
+                                        )
+                                        Text(
+                                            text = "Partners exceeding ₹15,000 earnings: $thresholdPartnersCount",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = InkSecondary,
+                                        )
+                                    }
+                                }
+                            }
+                            if (snap.partnerFinancials.isEmpty() && snap.payoutAccounts.isEmpty()) {
                                 item {
                                     StateIllustrationCard(
                                         drawableRes = R.drawable.img_offline_shield,
-                                        title = "Finance & Payout Queue Clear",
-                                        body = "No pending partner bank exceptions, refunds, or failed settlements in Shirpur.",
+                                        title = "Finance & Commission Records Empty",
+                                        body = "Partner earnings, bank accounts, and 5% Admin + ₹20 App base + ₹1,000 (>₹15,000) commission records appear here once partners register or complete orders.",
                                     )
                                 }
                             } else {
-                                items(snap.payoutAccounts, key = { it.id.ifBlank { it.partnerId } }) { p ->
+                                items(snap.partnerFinancials, key = { it.partnerId }) { fin ->
+                                    val rec = recordsByPartnerId[fin.partnerId]
                                     Card(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("ops_partner_financial_card"),
                                         colors = CardDefaults.cardColors(containerColor = PureWhite),
                                         border = BorderStroke(1.dp, BorderHairline),
                                     ) {
-                                        Column(modifier = Modifier.padding(14.dp)) {
-                                            Text("Partner ${p.partnerId.take(8)}… • ${p.maskedAccountLabel}", style = MaterialTheme.typography.titleMedium)
-                                            Text("Status: ${p.status} • Paused: ${p.payoutsPaused}", style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = rec?.legalFullName?.ifBlank { fin.displayName } ?: fin.displayName,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = InkPrimary,
+                                                )
+                                                Text(
+                                                    text = "${fin.totalOrders} orders",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MintPrimary,
+                                                )
+                                            }
+                                            if (rec != null) {
+                                                Text(
+                                                    text = "Bank: ${rec.bankName.ifBlank { "Pending" }} • Acct: ${rec.bankAccountNumber.ifBlank { rec.maskedBankLabel }} • IFSC: ${rec.ifscCode.ifBlank { "—" }}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = InkSecondary,
+                                                )
+                                            }
+                                            Text(
+                                                text = "Gross Earnings: ${MoneyFormatter.formatPaise(fin.totalGrossEarningsPaise)} • Partner Net: ${MoneyFormatter.formatPaise(fin.partnerNetEarningsPaise)}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = InkPrimary,
+                                            )
+                                            Text(
+                                                text = "Admin Commission (5% of orders): ${MoneyFormatter.formatPaise(fin.totalAdminSharePaise)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MintPrimary,
+                                            )
+                                            Text(
+                                                text = "App / Owner (₹20 base/order ${MoneyFormatter.formatPaise(fin.ownerFixedTotalPaise)} + >₹15k slab ${MoneyFormatter.formatPaise(fin.ownerThresholdCommissionPaise)}): ${MoneyFormatter.formatPaise(fin.totalOwnerSharePaise)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = SevaOrange,
+                                            )
+                                            Surface(
+                                                color = if (fin.thresholdBonusTriggered) MintContainer else SoftCanvas,
+                                                shape = RoundedCornerShape(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = if (fin.thresholdBonusTriggered) {
+                                                        "Exceeded ${MoneyFormatter.formatPaise(NearSevaCommissionPolicy.EARNINGS_THRESHOLD_PAISE)} threshold -> ₹1,000 Owner commission due"
+                                                    } else {
+                                                        "${MoneyFormatter.formatPaise(fin.remainingToThresholdPaise)} away from >₹15,000 (₹1,000 Owner commission) slab"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (fin.thresholdBonusTriggered) OnMintContainer else InkMuted,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (snap.partnerFinancials.isEmpty()) {
+                                    items(snap.payoutAccounts, key = { it.id.ifBlank { it.partnerId } }) { p ->
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = CardDefaults.cardColors(containerColor = PureWhite),
+                                            border = BorderStroke(1.dp, BorderHairline),
+                                        ) {
+                                            Column(modifier = Modifier.padding(14.dp)) {
+                                                Text("Partner ${p.partnerId.take(8)}… • ${p.maskedAccountLabel}", style = MaterialTheme.typography.titleMedium)
+                                                Text("Status: ${p.status} • Paused: ${p.payoutsPaused}", style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
+                                            }
                                         }
                                     }
                                 }
@@ -361,9 +626,9 @@ fun OperationsPortalScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("Marketplace Pricing & Launch Flags", style = MaterialTheme.typography.titleMedium, color = OnMintContainer)
-                                        Text("Default commission: 8.00% (800 bps) • Snapshotted per booking", style = MaterialTheme.typography.bodyMedium)
-                                        Text("Premium listings: Disabled for launch • Subscriptions: Disabled (billing review pending)", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
+                                        Text("Marketplace Pricing & Commission Policy", style = MaterialTheme.typography.titleMedium, color = OnMintContainer)
+                                        Text("Commission Policy: 5% overall order (Admin only) + ₹20 fixed base per order (App)", style = MaterialTheme.typography.bodyMedium)
+                                        Text("High-Earner Slab: ₹1,000 Owner commission triggered after partner earnings exceed ₹15,000", style = MaterialTheme.typography.labelMedium, color = InkSecondary)
                                     }
                                 }
                             }

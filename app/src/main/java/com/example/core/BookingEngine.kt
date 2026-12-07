@@ -11,9 +11,33 @@ data class ServiceabilityResult(
     val isServiceable: Boolean,
     val matchedLocalityId: String?,
     val message: String,
+    val matchedLocalityName: String? = null,
+    val distanceKm: Double? = null,
+    val detectedAddress: String? = null,
+    val verifiedViaMaps: Boolean = false,
+)
+
+data class LocalityGeoAnchor(
+    val localityId: String,
+    val nameEn: String,
+    val lat: Double,
+    val lng: Double,
 )
 
 object ShirpurServiceability {
+    private const val SHIRPUR_CENTER_LAT = 21.3489
+    private const val SHIRPUR_CENTER_LNG = 74.8805
+    private const val SHIRPUR_SERVICE_RADIUS_KM = 15.0
+
+    val localityAnchors = listOf(
+        LocalityGeoAnchor("22222222-2222-4222-8222-222222222001", "Karvand Naka", 21.3542, 74.8812),
+        LocalityGeoAnchor("22222222-2222-4222-8222-222222222002", "Nimzari Naka", 21.3446, 74.8722),
+        LocalityGeoAnchor("22222222-2222-4222-8222-222222222003", "Main Road & Market Yard", 21.3489, 74.8805),
+        LocalityGeoAnchor("22222222-2222-4222-8222-222222222004", "Shivaji Nagar", 21.3515, 74.8868),
+        LocalityGeoAnchor("22222222-2222-4222-8222-222222222005", "Patel Nagar", 21.3468, 74.8895),
+        LocalityGeoAnchor("22222222-2222-4222-8222-222222222006", "Varvade Road", 21.3412, 74.8832),
+    )
+
     private val knownAreas = mapOf(
         "karvand" to "22222222-2222-4222-8222-222222222001",
         "nimzari" to "22222222-2222-4222-8222-222222222002",
@@ -33,7 +57,13 @@ object ShirpurServiceability {
         }
         val match = knownAreas.entries.firstOrNull { norm.contains(it.key) }
         return if (match != null) {
-            ServiceabilityResult(true, match.value, "Serviceable in Shirpur (425405), Dhule district.")
+            val anchor = localityAnchors.firstOrNull { it.localityId == match.value }
+            ServiceabilityResult(
+                isServiceable = true,
+                matchedLocalityId = match.value,
+                message = "Serviceable in ${anchor?.nameEn ?: "Shirpur"} (425405), Dhule district.",
+                matchedLocalityName = anchor?.nameEn,
+            )
         } else {
             ServiceabilityResult(
                 false,
@@ -43,17 +73,58 @@ object ShirpurServiceability {
         }
     }
 
-    fun checkCoordinates(lat: Double, lng: Double): ServiceabilityResult {
-        val insideShirpur = lat in 21.25..21.45 && lng in 74.75..75.05
-        return if (insideShirpur) {
-            ServiceabilityResult(true, "22222222-2222-4222-8222-222222222001", "Shirpur area detected (425405).")
-        } else {
-            ServiceabilityResult(
-                false,
-                null,
-                "Current approximate location is outside Shirpur coverage (425405).",
+    fun checkCoordinates(lat: Double, lng: Double, geocodedAddress: String? = null): ServiceabilityResult {
+        val centerDistKm = haversineKm(lat, lng, SHIRPUR_CENTER_LAT, SHIRPUR_CENTER_LNG)
+        val addressNorm = geocodedAddress?.lowercase().orEmpty()
+        val addressMentionsShirpur = addressNorm.contains("shirpur") || addressNorm.contains("425405")
+        val insideShirpur = centerDistKm <= SHIRPUR_SERVICE_RADIUS_KM ||
+            (lat in 21.25..21.45 && lng in 74.75..75.05) ||
+            addressMentionsShirpur
+
+        if (!insideShirpur) {
+            val suffix = geocodedAddress?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            return ServiceabilityResult(
+                isServiceable = false,
+                matchedLocalityId = null,
+                message = "Location detected$suffix is outside Shirpur coverage (425405).",
+                distanceKm = centerDistKm,
+                detectedAddress = geocodedAddress,
+                verifiedViaMaps = true,
             )
         }
+
+        // First match by geocoded Shirpur locality keywords (e.g. Karvand Naka), then fallback to nearest GPS anchor
+        val keywordAreaId = knownAreas.entries
+            .firstOrNull { it.key != "shirpur" && it.key != "425405" && addressNorm.contains(it.key) }
+            ?.value
+
+        val matchedAnchor = if (keywordAreaId != null) {
+            localityAnchors.firstOrNull { it.localityId == keywordAreaId }
+        } else {
+            localityAnchors.minByOrNull { haversineKm(lat, lng, it.lat, it.lng) }
+        } ?: localityAnchors.first()
+
+        val anchorDistKm = haversineKm(lat, lng, matchedAnchor.lat, matchedAnchor.lng)
+        return ServiceabilityResult(
+            isServiceable = true,
+            matchedLocalityId = matchedAnchor.localityId,
+            message = "Verified near ${matchedAnchor.nameEn}, Shirpur (425405).",
+            matchedLocalityName = matchedAnchor.nameEn,
+            distanceKm = anchorDistKm,
+            detectedAddress = geocodedAddress,
+            verifiedViaMaps = true,
+        )
+    }
+
+    fun haversineKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val rKm = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+            kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+            kotlin.math.sin(dLng / 2) * kotlin.math.sin(dLng / 2)
+        val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+        return rKm * c
     }
 }
 
@@ -165,6 +236,108 @@ object CheckoutCalculator {
 
     private fun roundHalfUp(value: Double): Int =
         BigDecimal.valueOf(value).setScale(0, RoundingMode.HALF_UP).toInt()
+}
+
+object NearSevaCommissionPolicy {
+    const val ADMIN_ORDER_COMMISSION_BPS = 500           // 5% overall order commission -> Admin only
+    const val OWNER_PER_ORDER_FIXED_PAISE = 2_000        // ₹20 fixed base per order -> App / Owner
+    const val ADMIN_PER_ORDER_FIXED_PAISE = 0            // ₹0 fixed per order for Admin (only 5%)
+    const val EARNINGS_THRESHOLD_PAISE = 1_500_000       // ₹15,000 earnings threshold
+    const val OWNER_THRESHOLD_COMMISSION_PAISE = 100_000 // ₹1,000 -> Owner after ₹15,000 earnings
+}
+
+data class PerOrderCommissionBreakdown(
+    val orderAmountPaise: Int,
+    val adminFivePercentPaise: Int,
+    val ownerFixedPaise: Int,
+    val adminFixedPaise: Int,
+    val totalDeductionPaise: Int,
+    val partnerNetPaise: Int,
+)
+
+data class PartnerPeriodCommissionSummary(
+    val partnerId: String,
+    val displayName: String,
+    val totalOrders: Int,
+    val totalGrossEarningsPaise: Int,
+    val fivePercentAdminPaise: Int,
+    val adminFixedTotalPaise: Int,
+    val ownerFixedTotalPaise: Int,
+    val thresholdBonusTriggered: Boolean,
+    val ownerThresholdCommissionPaise: Int,
+    val totalAdminSharePaise: Int,
+    val totalOwnerSharePaise: Int,
+    val totalCommissionPaise: Int,
+    val partnerNetEarningsPaise: Int,
+    val remainingToThresholdPaise: Int,
+)
+
+object PartnerCommissionCalculator {
+    fun calculatePerOrder(orderAmountPaise: Int): PerOrderCommissionBreakdown {
+        val safeOrder = orderAmountPaise.coerceAtLeast(0)
+        if (safeOrder == 0) {
+            return PerOrderCommissionBreakdown(0, 0, 0, 0, 0, 0)
+        }
+        val fivePct = BigDecimal.valueOf(
+            (safeOrder.toLong() * NearSevaCommissionPolicy.ADMIN_ORDER_COMMISSION_BPS) / 10_000.0,
+        ).setScale(0, RoundingMode.HALF_UP).toInt()
+        val ownerFixed = NearSevaCommissionPolicy.OWNER_PER_ORDER_FIXED_PAISE
+        val adminFixed = NearSevaCommissionPolicy.ADMIN_PER_ORDER_FIXED_PAISE
+        val totalDeduction = fivePct + ownerFixed + adminFixed
+        val partnerNet = (safeOrder - totalDeduction).coerceAtLeast(0)
+        return PerOrderCommissionBreakdown(
+            orderAmountPaise = safeOrder,
+            adminFivePercentPaise = fivePct,
+            ownerFixedPaise = ownerFixed,
+            adminFixedPaise = adminFixed,
+            totalDeductionPaise = totalDeduction,
+            partnerNetPaise = partnerNet,
+        )
+    }
+
+    fun calculatePartnerSummary(
+        partnerId: String,
+        displayName: String,
+        orderAmountsPaise: List<Int>,
+    ): PartnerPeriodCommissionSummary {
+        val validOrders = orderAmountsPaise.filter { it > 0 }
+        val totalOrders = validOrders.size
+        val gross = validOrders.sum()
+        val fivePercentTotal = validOrders.sumOf { order ->
+            BigDecimal.valueOf(
+                (order.toLong() * NearSevaCommissionPolicy.ADMIN_ORDER_COMMISSION_BPS) / 10_000.0,
+            ).setScale(0, RoundingMode.HALF_UP).toInt()
+        }
+        val adminFixedTotal = totalOrders * NearSevaCommissionPolicy.ADMIN_PER_ORDER_FIXED_PAISE
+        val ownerFixedTotal = totalOrders * NearSevaCommissionPolicy.OWNER_PER_ORDER_FIXED_PAISE
+        val thresholdTriggered = gross > NearSevaCommissionPolicy.EARNINGS_THRESHOLD_PAISE
+        val ownerThresholdFee = if (thresholdTriggered) {
+            NearSevaCommissionPolicy.OWNER_THRESHOLD_COMMISSION_PAISE
+        } else {
+            0
+        }
+        val totalAdminShare = fivePercentTotal + adminFixedTotal
+        val totalOwnerShare = ownerFixedTotal + ownerThresholdFee
+        val totalCommission = totalAdminShare + totalOwnerShare
+        val partnerNet = (gross - totalCommission).coerceAtLeast(0)
+        val remaining = (NearSevaCommissionPolicy.EARNINGS_THRESHOLD_PAISE - gross).coerceAtLeast(0)
+        return PartnerPeriodCommissionSummary(
+            partnerId = partnerId,
+            displayName = displayName,
+            totalOrders = totalOrders,
+            totalGrossEarningsPaise = gross,
+            fivePercentAdminPaise = fivePercentTotal,
+            adminFixedTotalPaise = adminFixedTotal,
+            ownerFixedTotalPaise = ownerFixedTotal,
+            thresholdBonusTriggered = thresholdTriggered,
+            ownerThresholdCommissionPaise = ownerThresholdFee,
+            totalAdminSharePaise = totalAdminShare,
+            totalOwnerSharePaise = totalOwnerShare,
+            totalCommissionPaise = totalCommission,
+            partnerNetEarningsPaise = partnerNet,
+            remainingToThresholdPaise = remaining,
+        )
+    }
 }
 
 object BookingStateMachine {

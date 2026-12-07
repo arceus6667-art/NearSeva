@@ -2,9 +2,9 @@
     <string name="app_name">NearSeva</string>
 
     <!-- Environments -->
-    <string name="env_banner_dev">DEVELOPMENT ENVIRONMENT • SYNTHETIC DATA ENABLED</string>
+    <string name="env_banner_dev">DEVELOPMENT ENVIRONMENT • LIVE FIREBASE</string>
     <string name="env_banner_staging">STAGING ENVIRONMENT • TEST SANDBOX</string>
-    <string name="env_banner_unconfigured">Backend credentials not configured. Set SUPABASE_URL &amp; SUPABASE_ANON_KEY in AI Studio Secrets.</string>
+    <string name="env_banner_unconfigured">Firebase backend not initialized yet. Check google-services.json configuration.</string>
 
     <!-- Navigation & Portals -->
     <string name="nav_home">Home</string>
@@ -32,17 +32,26 @@
     <!-- Auth & Sign In -->
     <string name="sign_in_title">Sign in</string>
     <string name="sign_in_subtitle">Book trusted local home services in Shirpur</string>
+    <string name="continue_with_google">Continue with Google</string>
+    <string name="google_sign_in_hint">Instant one-tap login for new &amp; returning users</string>
+    <string name="or_divider">OR</string>
+    <string name="phone_sign_in_title">Mobile number OTP</string>
     <string name="phone_label">Mobile number (+91)</string>
     <string name="phone_hint">98765 43210</string>
     <string name="send_otp_button">Send OTP</string>
     <string name="otp_label">6-digit verification code</string>
     <string name="verify_otp_button">Verify &amp; Continue</string>
     <string name="resend_otp">Change mobile number</string>
-    <string name="other_sign_in_options">Other sign-in options</string>
+    <string name="other_sign_in_options">Email &amp; Password</string>
+    <string name="auth_tab_existing_user">Sign In</string>
+    <string name="auth_tab_new_user">New User? Register</string>
+    <string name="auth_existing_user_hint">Already have a NearSeva account? Sign in below.</string>
+    <string name="auth_new_user_hint">First time here? Fill this form to create your account.</string>
     <string name="email_label">Email address</string>
-    <string name="password_label">Password</string>
+    <string name="password_label">Password (min 6 characters)</string>
     <string name="email_sign_in_button">Sign in with email</string>
     <string name="email_sign_up_button">Create customer account</string>
+    <string name="email_partner_sign_up_button">Create partner account</string>
     <string name="full_name_label">Full name</string>
     <string name="join_as_partner">Join as a partner</string>
     <string name="join_as_partner_subtitle">Set your hourly rates &amp; Shirpur schedule</string>
@@ -181,7 +190,7 @@
     <string name="partner_jobs_incoming">Incoming requests</string>
     <string name="partner_jobs_upcoming">Upcoming visits</string>
     <string name="partner_jobs_history">Booking history</string>
-    <string name="partner_fee_preview">Earnings preview: Gross %1$s • NearSeva 8%% fee -%2$s • Net %3$s</string>
+    <string name="partner_fee_preview">Earnings preview: Gross %1$s • Commission (5%% + ₹20) -%2$s • Net %3$s</string>
     <string name="partner_deadline_label">Respond before %1$s</string>
     <string name="partner_one_off_title">One-off IST schedule overrides</string>
     <string name="partner_service_rates_title">Your service categories &amp; ₹/hour rates</string>
@@ -204,4 +213,30 @@
     <string name="verif_state_under_review">Under Review</string>
     <string name="resume_later_save">Save draft &amp; resume later</string>
     <string name="select_avatar_button">Upload profile photo</string>
+
+    <!-- Auto Location & Google Maps Verification -->
+    <string name="location_auto_title">Auto-detect &amp; verify via Google Maps</string>
+    <string name="location_auto_subtitle">Automatically detects Karvand Naka, Nimzari Naka &amp; Shirpur areas</string>
+    <string name="location_detect_cta">Auto-detect location</string>
+    <string name="location_detecting">Detecting your GPS &amp; Google Maps area…</string>
+    <string name="location_verified_badge">Auto-Verified • Shirpur</string>
+    <string name="location_outside_badge">Outside Shirpur Coverage</string>
+    <string name="location_verify_on_maps">Verify on Google Maps</string>
+    <string name="location_redetect">Re-detect</string>
+    <string name="location_distance_away">%1$s • ~%2$.1f km from area center</string>
+    <string name="location_fill_from_gps">Use GPS address</string>
+    <string name="location_select_area_cta">Select Shirpur area</string>
+    <string name="location_emulator_gps_note">Cloud Emulator virtual GPS defaults to Mountain View, CA (37.42° N, -122.08° W). Export &amp; install the APK on your physical phone to read your real Mumbai/Shirpur GPS, or select an area manually.</string>
+    <string name="demo_user_signin_cta">Preview with Demo User (Aarav Patil)</string>
+    <string name="demo_user_badge">Demo: Aarav Patil</string>
+    <string name="sample_preview_badge">Sample Preview</string>
+    <string name="role_choose_title">Choose how you want to continue</string>
+    <string name="role_customer_label">Customer</string>
+    <string name="role_customer_desc">Book home services</string>
+    <string name="role_partner_label">Service Partner</string>
+    <string name="role_partner_desc">Accept jobs &amp; earn</string>
+    <string name="uc_assurance_title">Shirpur\'s Trusted Home Pros</string>
+    <string name="uc_assurance_subtitle">30-day warranty • Verified pros • Pay after service</string>
+    <string name="explore_services_title">Explore Home Services</string>
+    <string name="select_another_area">Switch Shirpur area</string>
 </resources>

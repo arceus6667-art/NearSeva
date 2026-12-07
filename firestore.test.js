@@ -245,38 +245,62 @@ test("Partner anti-self-elevation, aadhaar block, and verified schedule update p
     })
   );
 
-  // Valid partner_private creation succeeds
+  // Valid partner_private creation with full KYC & bank details succeeds
   await assertSucceeds(
     partnerDb.collection("partner_private").doc(PARTNER_UID).set({
       partnerId: PARTNER_UID,
       displayName: "Rajesh Electricals",
+      legalFullName: "Rajesh Ramesh Mahajan",
+      dateOfBirth: "15/08/1992",
+      expertiseField: "Electrician & Split AC",
       cityId: SHIRPUR_CITY_ID,
       primaryLocalityId: KARVAND_ID,
       serviceLocalityIds: [KARVAND_ID],
       languages: ["Marathi", "Hindi"],
       experienceYears: 5,
-      hourlyRatePaise: 24900,
+      hourlyRatePaise: 35000,
       minBillableMinutes: 60,
       acceptedCategories: [CAT_ELECTRICAL_ID],
       kycStatus: "under_review",
-      idRoute: "alt_govt_id",
+      idRoute: "aadhaar_pan_kyc",
       kycConsentAccepted: true,
+      aadhaarDocRef: `${PARTNER_UID}/aadhaar_123.jpg`,
+      panDocRef: `${PARTNER_UID}/pan_123.jpg`,
       bankStatus: "pending",
       payoutsPaused: true,
       maskedBankLabel: "SBI ****4821",
+      bankName: "State Bank of India",
+      bankAccountNumber: "309182734821",
+      ifscCode: "SBIN0001234",
       published: false,
       suspended: false,
       availableNow: true,
       availabilitySlots: [{ dayOfWeek: 1, startTimeIst: "09:00", endTimeIst: "19:30", isAvailable: true }],
       oneOffSlots: [],
-      serviceRates: [{ categoryId: CAT_ELECTRICAL_ID, pricePaise: 24900, durationMinutes: 60, isActive: true }],
+      serviceRates: [{ categoryId: CAT_ELECTRICAL_ID, pricePaise: 35000, durationMinutes: 60, isActive: true }],
       createdAt: created,
       updatedAt: created,
     })
   );
 
-  // Customer cannot read partner_private
+  // Customer cannot read partner_private; Admin can read and approve
   await assertFails(aliceDb.collection("partner_private").doc(PARTNER_UID).get());
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, {
+      email: "goskillset@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+  await assertSucceeds(adminDb.collection("partner_private").get());
+  await assertSucceeds(
+    adminDb.collection("partner_private").doc(PARTNER_UID).update({
+      kycStatus: "verified",
+      bankStatus: "verified",
+      payoutsPaused: false,
+      published: true,
+      updatedAt: pastTimestamp(200),
+    })
+  );
 
   // Unfiltered public_partners list query fails; published+cityId query succeeds
   await assertFails(aliceDb.collection("public_partners").get());
