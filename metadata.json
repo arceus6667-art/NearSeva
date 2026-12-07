@@ -1,5 +1,5 @@
 {
-  "name": "NearSeva",
+  "name": "Shirpur Connect",
   "description": "Mobile-first local home-service marketplace for Shirpur with Customer, Partner, and Operations workspaces.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

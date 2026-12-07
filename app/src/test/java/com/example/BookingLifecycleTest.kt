@@ -195,4 +195,43 @@ class BookingLifecycleTest {
         assertEquals(4_000 + 100_000, aboveThreshold.totalOwnerSharePaise)  // ₹40 + ₹1,000 = ₹1,040
         assertEquals(1_600_000 - (80_000 + 104_000), aboveThreshold.partnerNetEarningsPaise)
     }
+
+    @Test
+    fun `customer catalog starts with electrician plumber carpenter and includes tv cable repair`() {
+        val cats = com.example.data.model.ApprovedReferenceCatalog.publishedCategories
+        assertTrue(cats.size >= 7)
+        assertEquals(listOf("Electrician", "Plumber", "Carpenter"), cats.take(3).map { it.nameEn })
+
+        val expandedNames = cats.drop(3).map { it.nameEn }.toSet()
+        assertTrue(expandedNames.contains("AC & Appliance Repair"))
+        assertTrue(expandedNames.contains("CCTV Installation & Repair"))
+        assertTrue(expandedNames.contains("Smart Home Setup"))
+        assertTrue(expandedNames.contains("TV & Cable Repair"))
+
+        val tvCat = cats.first { it.slug == "tv-cable-repair" }
+        val partners = com.example.data.model.DemoPreviewCatalog.samplePartners
+        assertTrue(partners.all { it.acceptedCategories.distinct().size <= 3 })
+        assertTrue(partners.any { tvCat.id in it.acceptedCategories })
+    }
+
+    @Test
+    fun `partner service category validator enforces max 3 distinct services`() {
+        val cats = com.example.data.model.ApprovedReferenceCatalog.publishedCategories
+        val empty = com.example.core.PartnerServiceCategoryValidator.validate(emptyList())
+        assertTrue(empty is com.example.core.PartnerServiceValidationResult.Invalid)
+
+        val threeUnique = com.example.core.PartnerServiceCategoryValidator.validate(cats.take(3).map { it.id })
+        assertTrue(threeUnique is com.example.core.PartnerServiceValidationResult.Valid)
+        assertEquals(3, (threeUnique as com.example.core.PartnerServiceValidationResult.Valid).distinctCategoryIds.size)
+
+        // Duplicates are deduplicated before enforcing limit
+        val dupWithinLimit = com.example.core.PartnerServiceCategoryValidator.validate(
+            listOf(cats[0].id, cats[1].id, cats[0].id, cats[2].id),
+        )
+        assertTrue(dupWithinLimit is com.example.core.PartnerServiceValidationResult.Valid)
+
+        // 4 distinct categories must be rejected
+        val fourDistinct = com.example.core.PartnerServiceCategoryValidator.validate(cats.take(4).map { it.id })
+        assertTrue(fourDistinct is com.example.core.PartnerServiceValidationResult.Invalid)
+    }
 }

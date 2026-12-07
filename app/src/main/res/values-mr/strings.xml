@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">NearSeva</string>
+    <string name="app_name">Shirpur Connect</string>
     <string name="env_banner_dev">विकास वातावरण • थेट Firebase</string>
     <string name="env_banner_staging">स्टेजिंग वातावरण • चाचणी सँडबॉक्स</string>
     <string name="env_banner_unconfigured">Firebase बॅकएंड अद्याप सेट नाही. google-services.json तपासा.</string>
@@ -200,4 +200,29 @@
     <string name="location_redetect">पुन्हा तपासा</string>
     <string name="location_distance_away">%1$s • परिसर केंद्रापासून ~%2$.1f किमी</string>
     <string name="location_fill_from_gps">GPS पत्ता वापरा</string>
+    <string name="join_as_user">वापरकर्ता म्हणून सामील व्हा</string>
+    <string name="join_as_user_subtitle">शिरपूरमधील विश्वासार्ह घरगुती सेवा बुक करा आणि सेवेनंतर पैसे भरा</string>
+    <string name="onboarding_language_title">कृपया तुमची भाषा निवडा.</string>
+    <string name="onboarding_language_subtitle">ऑनबोर्डिंग आणि पोर्टलसाठी तुमची आवडती भाषा निवडा.</string>
+    <string name="onboarding_continue">पुढे जा</string>
+    <string name="onboarding_role_title">तुम्ही कसे सामील होऊ इच्छिता?</string>
+    <string name="onboarding_role_subtitle">पुढे जाण्यासाठी तुमची भूमिका निवडा.</string>
+    <string name="onboarding_signin_required_note">पोर्टलमध्ये प्रवेश करण्यासाठी खालील एक साइन-इन पद्धत पूर्ण करा.</string>
+    <string name="onboarding_change_role">भूमिका बदला</string>
+    <string name="categories_view_more">अधिक पहा</string>
+    <string name="categories_view_less">कमी पहा</string>
+    <string name="pay_after_service_badge">सेवेनंतर पेमेंट</string>
+    <string name="pay_after_service_note">आगाऊ पेमेंटची गरज नाही. आत्ता बुक करा आणि काम पूर्ण झाल्यावर पैसे भरा.</string>
+    <string name="verif_state_incomplete">अपूर्ण</string>
+    <string name="verif_state_pending_verification">पडताळणी प्रलंबित</string>
+    <string name="verif_state_changes_required">बदल आवश्यक</string>
+    <string name="partner_jobs_locked_title">कामांसाठी पार्टनर पडताळणी आवश्यक</string>
+    <string name="partner_jobs_locked_body">तुमचे साइन-इन सुरू आहे. पडताळणी पूर्ण झाल्यानंतर बुकिंग व काम व्यवस्थापन सुरू होईल.</string>
+    <string name="partner_resume_onboarding_cta">नोंदणी पुढे सुरू करा</string>
+    <string name="partner_services_limit_counter">%1$d / 3 सेवा निवडल्या</string>
+    <string name="partner_services_limit_hint">तुम्ही जास्तीत जास्त ३ घरगुती सेवा निवडू शकता.</string>
+    <string name="partner_services_limit_reached">कमाल ३ सेवा निवडल्या आहेत.</string>
+    <string name="service_zone_coverage_title">अंदाजे शिरपूर सेवा क्षेत्र</string>
+    <string name="partner_service_area_map_title">तुमचा शिरपूर सेवा क्षेत्र नकाशा</string>
+    <string name="open_in_google_maps">Google Maps मध्ये उघडा</string>
 </resources>

@@ -112,7 +112,7 @@ service cloud.firestore {
              isValidBoundedStringList(data.languages, 10) &&
              data.hourlyRatePaise is int && data.hourlyRatePaise >= 10000 && data.hourlyRatePaise <= 5000000 &&
              data.minBillableMinutes is int && data.minBillableMinutes >= 30 && data.minBillableMinutes <= 480 &&
-             isValidBoundedStringList(data.acceptedCategories, 20) &&
+             isValidBoundedStringList(data.acceptedCategories, 3) &&
              data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 80 &&
              data.ratingAvg is number && data.ratingAvg >= 0.0 && data.ratingAvg <= 5.0 &&
              data.reviewCount is int && data.reviewCount >= 0 &&
@@ -143,7 +143,7 @@ service cloud.firestore {
              data.experienceYears is int && data.experienceYears >= 0 && data.experienceYears <= 80 &&
              data.hourlyRatePaise is int && data.hourlyRatePaise >= 10000 && data.hourlyRatePaise <= 5000000 &&
              data.minBillableMinutes is int && data.minBillableMinutes >= 30 && data.minBillableMinutes <= 480 &&
-             isValidBoundedStringList(data.acceptedCategories, 20) &&
+             isValidBoundedStringList(data.acceptedCategories, 3) &&
              data.kycStatus in ['draft', 'pending', 'under_review', 'action_required', 'verified', 'rejected'] &&
              data.idRoute in ['alt_govt_id', 'aadhaar_pan_kyc'] &&
              data.kycConsentAccepted is bool &&
@@ -166,7 +166,7 @@ service cloud.firestore {
              isValidOptionalString(data, 'avatarRef', 512) &&
              data.availabilitySlots is list && data.availabilitySlots.size() <= 35 &&
              data.oneOffSlots is list && data.oneOffSlots.size() <= 60 &&
-             data.serviceRates is list && data.serviceRates.size() <= 30 &&
+             data.serviceRates is list && data.serviceRates.size() <= 3 &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }

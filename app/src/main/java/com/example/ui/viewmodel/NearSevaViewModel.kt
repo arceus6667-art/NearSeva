@@ -39,12 +39,26 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class LaunchGateStep {
+    SPLASH,
+    LANGUAGE,
+    ROLE,
+    SIGN_IN,
+    READY,
+}
+
 data class NearSevaUiState(
     val language: AppLanguage = AppLanguage.ENGLISH,
     val envConfig: AppEnvironmentConfig,
     val session: SessionContext = SessionContext(),
     val activeWorkspace: Workspace = Workspace.CUSTOMER,
-    // Customers can browse before sign-in!
+    val launchStep: LaunchGateStep = LaunchGateStep.SPLASH,
+    val languageSelected: Boolean = false,
+    val prefsLoaded: Boolean = false,
+    val sessionRestored: Boolean = false,
+    val splashCompleted: Boolean = false,
+    val pendingOnboardingLanguage: AppLanguage? = null,
+    val pendingOnboardingRole: Role? = null,
     val showSignInScreen: Boolean = false,
     val showMfaScreen: Boolean = false,
     val showPartnerOnboardingModal: Boolean = false,
@@ -91,8 +105,22 @@ class NearSevaViewModel(
 
     init {
         viewModelScope.launch {
-            localizationManager.languageFlow.collect { lang ->
-                _uiState.update { it.copy(language = lang) }
+            localizationManager.onboardingPrefsFlow.collect { prefs ->
+                _uiState.update { state ->
+                    val effectiveLanguage = if (prefs.languageSelected || state.pendingOnboardingLanguage == null) {
+                        prefs.language
+                    } else {
+                        state.language
+                    }
+                    state.copy(
+                        language = effectiveLanguage,
+                        languageSelected = prefs.languageSelected,
+                        prefsLoaded = true,
+                        selectedLoginRole = prefs.preferredRole ?: state.selectedLoginRole,
+                        pendingOnboardingRole = state.pendingOnboardingRole ?: prefs.preferredRole,
+                    )
+                }
+                resolvePostSplashRouteIfReady()
             }
         }
         viewModelScope.launch {
@@ -100,16 +128,113 @@ class NearSevaViewModel(
             _uiState.update { state ->
                 state.copy(
                     session = restoredSession,
+                    sessionRestored = true,
                     activeWorkspace = chooseDefaultWorkspace(restoredSession),
                     showSignInScreen = false,
                     showMfaScreen = restoredSession.mfaRequiredForOperations,
                     selectedLocalityId = savedLocality ?: state.selectedLocalityId,
                 )
             }
+            resolvePostSplashRouteIfReady()
             refreshPublicCatalog()
             if (restoredSession.isAuthenticated) {
                 refreshActiveWorkspaceData()
             }
+        }
+    }
+
+    fun onSplashFinished() {
+        _uiState.update { it.copy(splashCompleted = true) }
+        resolvePostSplashRouteIfReady()
+    }
+
+    private fun resolvePostSplashRouteIfReady() {
+        _uiState.update { state ->
+            if (!state.splashCompleted || !state.sessionRestored || !state.prefsLoaded) {
+                return@update state
+            }
+            if (state.launchStep != LaunchGateStep.SPLASH) {
+                return@update state
+            }
+            val nextStep = when {
+                !state.languageSelected -> LaunchGateStep.LANGUAGE
+                !state.session.isAuthenticated -> LaunchGateStep.ROLE
+                else -> LaunchGateStep.READY
+            }
+            state.copy(
+                launchStep = nextStep,
+                activeWorkspace = chooseDefaultWorkspace(state.session),
+            )
+        }
+    }
+
+    fun previewOnboardingLanguage(language: AppLanguage) {
+        _uiState.update {
+            it.copy(
+                language = language,
+                pendingOnboardingLanguage = language,
+            )
+        }
+    }
+
+    fun confirmOnboardingLanguage() {
+        val chosen = _uiState.value.pendingOnboardingLanguage ?: return
+        viewModelScope.launch {
+            localizationManager.setLanguage(chosen)
+            _uiState.update { state ->
+                state.copy(
+                    language = chosen,
+                    languageSelected = true,
+                    launchStep = if (state.session.isAuthenticated) LaunchGateStep.READY else LaunchGateStep.ROLE,
+                )
+            }
+        }
+    }
+
+    fun selectOnboardingRole(role: Role) {
+        if (role == Role.CUSTOMER || role == Role.PARTNER) {
+            _uiState.update {
+                it.copy(
+                    pendingOnboardingRole = role,
+                    selectedLoginRole = role,
+                    authMessage = null,
+                )
+            }
+        }
+    }
+
+    fun confirmOnboardingRole() {
+        val chosen = _uiState.value.pendingOnboardingRole ?: return
+        viewModelScope.launch {
+            localizationManager.savePreferredRole(chosen)
+            _uiState.update {
+                it.copy(
+                    selectedLoginRole = chosen,
+                    launchStep = LaunchGateStep.SIGN_IN,
+                    authMessage = null,
+                    otpSentToPhone = null,
+                )
+            }
+        }
+    }
+
+    fun backToRoleSelection() {
+        _uiState.update {
+            it.copy(
+                launchStep = LaunchGateStep.ROLE,
+                showSignInScreen = false,
+                otpSentToPhone = null,
+                authMessage = null,
+            )
+        }
+    }
+
+    fun backToLanguageSelection() {
+        _uiState.update {
+            it.copy(
+                launchStep = LaunchGateStep.LANGUAGE,
+                pendingOnboardingLanguage = it.language,
+            )
         }
     }
 
@@ -366,6 +491,7 @@ class NearSevaViewModel(
                 authBusy = false,
                 session = demoSession,
                 activeWorkspace = Workspace.CUSTOMER,
+                launchStep = LaunchGateStep.READY,
                 showSignInScreen = false,
                 showMfaScreen = false,
                 authMessage = null,
@@ -434,8 +560,11 @@ class NearSevaViewModel(
                 it.copy(
                     session = SessionContext(),
                     activeWorkspace = Workspace.CUSTOMER,
+                    launchStep = LaunchGateStep.ROLE,
+                    pendingOnboardingRole = null,
                     showSignInScreen = false,
                     showMfaScreen = false,
+                    showPartnerOnboardingModal = false,
                     otpSentToPhone = null,
                     bookingsState = UiState.Success(emptyList()),
                     selectedBooking = null,
@@ -755,6 +884,7 @@ class NearSevaViewModel(
         bankAccountNumber: String = "",
         ifscCode: String = "",
         customHourlyRatePaise: Int? = null,
+        contactPhone: String = "",
     ) {
         viewModelScope.launch {
             when (
@@ -780,6 +910,7 @@ class NearSevaViewModel(
                     bankAccountNumber = bankAccountNumber,
                     ifscCode = ifscCode,
                     customHourlyRatePaise = customHourlyRatePaise,
+                    contactPhone = contactPhone,
                 )
             ) {
                 is RemoteResult.Ok -> {
@@ -903,22 +1034,40 @@ class NearSevaViewModel(
     private fun handleAuthResult(result: RemoteResult<SessionContext>) {
         when (result) {
             is RemoteResult.Ok -> {
-                val session = result.value
-                val loginAsPartner = _uiState.value.selectedLoginRole == Role.PARTNER &&
-                    !session.roles.contains(Role.OPERATIONS) &&
-                    (!session.roles.contains(Role.PARTNER) || session.partnerVerificationStatus == "draft")
+                val rawSession = result.value
+                val chosePartnerRole = _uiState.value.selectedLoginRole == Role.PARTNER &&
+                    !rawSession.roles.contains(Role.OPERATIONS)
+                val effectiveSession = if (chosePartnerRole && !rawSession.roles.contains(Role.PARTNER)) {
+                    rawSession.copy(
+                        roles = rawSession.roles + Role.PARTNER,
+                        partnerVerificationStatus = rawSession.partnerVerificationStatus ?: "draft",
+                    )
+                } else {
+                    rawSession
+                }
+                val isFirstTimePartner = chosePartnerRole && (
+                    !rawSession.roles.contains(Role.PARTNER) ||
+                        rawSession.partnerVerificationStatus.isNullOrBlank() ||
+                        rawSession.partnerVerificationStatus == "draft"
+                    )
+                val targetWorkspace = if (chosePartnerRole) {
+                    Workspace.PARTNER
+                } else {
+                    chooseDefaultWorkspace(effectiveSession)
+                }
                 _uiState.update {
                     it.copy(
                         authBusy = false,
-                        session = session,
-                        activeWorkspace = chooseDefaultWorkspace(session),
+                        session = effectiveSession,
+                        activeWorkspace = targetWorkspace,
+                        launchStep = LaunchGateStep.READY,
                         showSignInScreen = false,
-                        showMfaScreen = session.mfaRequiredForOperations,
-                        showPartnerOnboardingModal = loginAsPartner,
+                        showMfaScreen = effectiveSession.mfaRequiredForOperations,
+                        showPartnerOnboardingModal = isFirstTimePartner,
                         otpSentToPhone = null,
                         authMessage = null,
-                        actionBannerMessage = if (loginAsPartner) {
-                            "Complete your Govt ID, Aadhaar, PAN, Hourly Rate & Bank details to submit for Admin approval."
+                        actionBannerMessage = if (isFirstTimePartner) {
+                            "Welcome! Complete your partner onboarding details and select up to 3 services for verification."
                         } else it.actionBannerMessage,
                     )
                 }

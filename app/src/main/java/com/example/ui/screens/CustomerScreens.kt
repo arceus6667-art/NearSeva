@@ -28,16 +28,18 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationSearching
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -108,6 +110,7 @@ import com.example.ui.components.OfflineStateCard
 import com.example.ui.components.PartnerProfileSheet
 import com.example.ui.components.PermissionDeniedCard
 import com.example.ui.components.ShirpurLocalityHeaderChip
+import com.example.ui.components.ShirpurServiceZoneCard
 import com.example.ui.components.StateIllustrationCard
 import com.example.ui.components.WorkspaceSwitcherCard
 import com.example.ui.components.categoryIcon
@@ -171,6 +174,7 @@ fun CustomerHomeScreen(
     var showLocalitySheet by remember { mutableStateOf(false) }
     var manualLocalityInput by remember { mutableStateOf("") }
     var inspectedPartner by remember { mutableStateOf<PublicPartner?>(null) }
+    var showAllCategories by remember { mutableStateOf(false) }
 
     val snapshot = (catalogState as? UiState.Success)?.data
     val localities = snapshot?.localities ?: ApprovedReferenceCatalog.shirpurLocalities
@@ -180,6 +184,11 @@ fun CustomerHomeScreen(
     val filteredCategories = remember(categories, searchQuery, language) {
         if (searchQuery.isBlank()) categories
         else categories.filter { it.label(language).contains(searchQuery.trim(), ignoreCase = true) }
+    }
+
+    val visibleCategories = remember(filteredCategories, showAllCategories, searchQuery) {
+        if (showAllCategories || searchQuery.isNotBlank()) filteredCategories
+        else filteredCategories.take(3)
     }
 
     val filteredPartners = remember(snapshot, searchQuery, selectedCategoryId, sortBySoonest, blockedPartnerIds) {
@@ -394,13 +403,13 @@ fun CustomerHomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Star,
+                                        imageVector = Icons.Rounded.VerifiedUser,
                                         contentDescription = null,
-                                        tint = RatingGold,
-                                        modifier = Modifier.size(13.dp),
+                                        tint = MintContainer,
+                                        modifier = Modifier.size(14.dp),
                                     )
                                     Text(
-                                        text = "4.8+ RATED PROS",
+                                        text = stringResource(R.string.pay_after_service_badge).uppercase(Locale.getDefault()),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = PureWhite,
                                         fontWeight = FontWeight.Bold,
@@ -449,10 +458,10 @@ fun CustomerHomeScreen(
             }
         }
 
-        // Urban Company style 3-column Bento Grid
+        // First 3 services (Electrician, Plumber, Carpenter) + inline View more expansion
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                filteredCategories.chunked(3).forEach { rowCats ->
+                visibleCategories.chunked(3).forEach { rowCats ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -517,6 +526,37 @@ fun CustomerHomeScreen(
                         repeat(3 - rowCats.size) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
+                    }
+                }
+
+                if (searchQuery.isBlank() && filteredCategories.size > 3) {
+                    val hiddenCount = filteredCategories.size - 3
+                    OutlinedButton(
+                        onClick = { showAllCategories = !showAllCategories },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MintPrimary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("view_more_categories_button"),
+                    ) {
+                        Text(
+                            text = if (showAllCategories) {
+                                stringResource(R.string.categories_view_less)
+                            } else {
+                                "${stringResource(R.string.categories_view_more)} (+$hiddenCount)"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MintPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = if (showAllCategories) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = MintPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
             }
@@ -618,6 +658,7 @@ fun CustomerHomeScreen(
                 inspectedPartner = null
                 onReportPartner(id)
             },
+            onOpenServiceZoneInMaps = onVerifyAreaInGoogleMaps,
         )
     }
 
@@ -788,6 +829,41 @@ fun BookingCreateSheet(
                 style = MaterialTheme.typography.titleLarge,
                 color = InkPrimary,
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                color = MintSoftSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MintContainer),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("checkout_pay_after_service_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Payments,
+                        contentDescription = null,
+                        tint = MintPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.pay_after_service_badge),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = OnMintContainer,
+                        )
+                        Text(
+                            text = stringResource(R.string.pay_after_service_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSecondary,
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
             Text(text = stringResource(R.string.choose_service), style = MaterialTheme.typography.labelLarge)
             Spacer(modifier = Modifier.height(6.dp))
@@ -930,6 +1006,12 @@ fun BookingCreateSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            Spacer(modifier = Modifier.height(10.dp))
+            ShirpurServiceZoneCard(
+                highlightedLocalityIds = partner.serviceLocalityIds.ifEmpty { listOf(locality.id) },
+                onOpenInGoogleMaps = onVerifyAreaInGoogleMaps,
+            )
+
             Spacer(modifier = Modifier.height(12.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -937,7 +1019,22 @@ fun BookingCreateSheet(
                 border = BorderStroke(1.dp, BorderHairline),
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.payment_summary), style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.payment_summary), style = MaterialTheme.typography.titleMedium)
+                        Surface(color = MintSoftSurface, shape = RoundedCornerShape(999.dp)) {
+                            Text(
+                                text = stringResource(R.string.pay_after_service_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OnMintContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
                     PriceRow("Partner rate (${breakdown.billedMinutes} min)", MoneyFormatter.formatPaise(breakdown.labourPaise))
                     PriceRow("Platform fee", MoneyFormatter.formatPaise(breakdown.platformFeePaise))
                     if (breakdown.urgencyFeePaise > 0) {
@@ -1139,11 +1236,10 @@ fun BookingDetailScreen(
     onConfirmCompletion: () -> Unit,
     onCancelBooking: () -> Unit,
     onRaiseDispute: () -> Unit,
-    onSubmitReview: (rating: Int, comment: String, acceptedRules: Boolean) -> Unit,
+    onSubmitReview: (rating: Int, comment: String, acceptedRules: Boolean) -> Unit = { _, _, _ -> },
     onOpenSupport: () -> Unit,
 ) {
     var showCancelDialog by remember { mutableStateOf(false) }
-    var showReviewDialog by remember { mutableStateOf(false) }
     val cancelFeePaise = CheckoutCalculator.cancellationFeePaise(booking.status, isCustomer = true)
 
     Column(
@@ -1314,7 +1410,26 @@ fun BookingDetailScreen(
                     Text(text = booking.notes, style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = BorderHairline)
-                Text(text = stringResource(R.string.payment_summary), style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = stringResource(R.string.payment_summary), style = MaterialTheme.typography.titleMedium)
+                    Surface(
+                        color = MintSoftSurface,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, MintContainer),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pay_after_service_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = OnMintContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
                 if (booking.labourAmountPaise > 0) {
                     PriceRow("Labour (${booking.durationMinutes}m)", MoneyFormatter.formatPaise(booking.labourAmountPaise))
                     PriceRow("Platform fee", MoneyFormatter.formatPaise(booking.platformFeePaise))
@@ -1322,7 +1437,7 @@ fun BookingDetailScreen(
                     PriceRow("Taxes", MoneyFormatter.formatPaise(booking.taxAmountPaise))
                 }
                 PriceRow(
-                    "Total (${payments.firstOrNull()?.status ?: "pending"})",
+                    "Total (${payments.firstOrNull()?.status ?: "pay after service"})",
                     MoneyFormatter.formatPaise(booking.quotedPricePaise),
                     bold = true,
                 )
@@ -1379,18 +1494,6 @@ fun BookingDetailScreen(
             }
         }
 
-        if (booking.status == "completed") {
-            Button(
-                onClick = { showReviewDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = SevaOrange),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("leave_review_button"),
-            ) {
-                Icon(Icons.Rounded.Star, contentDescription = null)
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.leave_review))
-            }
-        }
-
         TextButton(onClick = onOpenSupport, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Icon(Icons.Rounded.SupportAgent, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
@@ -1424,58 +1527,6 @@ fun BookingDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCancelDialog = false }) { Text(stringResource(R.string.back)) }
-            },
-        )
-    }
-
-    if (showReviewDialog) {
-        var rating by remember { mutableIntStateOf(5) }
-        var comment by remember { mutableStateOf("") }
-        var acceptedRules by remember { mutableStateOf(false) }
-
-        AlertDialog(
-            onDismissRequest = { showReviewDialog = false },
-            title = { Text(stringResource(R.string.leave_review)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        (1..5).forEach { stars ->
-                            FilterChip(
-                                selected = rating == stars,
-                                onClick = { rating = stars },
-                                label = { Text("$stars★") },
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = comment,
-                        onValueChange = { comment = it },
-                        label = { Text("Share honest service feedback") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = acceptedRules, onCheckedChange = { acceptedRules = it })
-                        Text(
-                            "I confirm this is genuine feedback following NearSeva content rules.",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = acceptedRules,
-                    onClick = {
-                        showReviewDialog = false
-                        onSubmitReview(rating, comment.trim(), acceptedRules)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MintPrimary),
-                ) {
-                    Text("Publish Review")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showReviewDialog = false }) { Text(stringResource(R.string.back)) }
             },
         )
     }

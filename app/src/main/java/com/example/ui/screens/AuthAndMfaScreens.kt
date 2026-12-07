@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +60,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -197,6 +200,7 @@ fun SignInScreen(
     authBusy: Boolean,
     authMessage: String?,
     selectedLoginRole: Role = Role.CUSTOMER,
+    requireSignIn: Boolean = true,
     onSelectLoginRole: (Role) -> Unit = {},
     onSelectLanguage: (AppLanguage) -> Unit,
     onContinueWithGoogle: () -> Unit = {},
@@ -208,6 +212,7 @@ fun SignInScreen(
     onCustomerEmailSignUp: (String, String, String) -> Unit,
     onJoinAsPartnerClick: () -> Unit,
     onBrowseGuestClick: () -> Unit,
+    onBackToRoleClick: () -> Unit = onBrowseGuestClick,
     onSupportClick: () -> Unit = {},
     onDemoSignInClick: () -> Unit = {},
 ) {
@@ -230,23 +235,38 @@ fun SignInScreen(
             modifier = Modifier.widthIn(max = 560.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Top bar with clear Back action and Shirpur branding
+            // Top bar with Back / Change role action and Shirpur Connect logo
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     IconButton(
-                        onClick = onBrowseGuestClick,
+                        onClick = if (requireSignIn) onBackToRoleClick else onBrowseGuestClick,
                         modifier = Modifier.testTag("signin_back_button"),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
+                            contentDescription = if (requireSignIn) {
+                                stringResource(R.string.onboarding_change_role)
+                            } else {
+                                stringResource(R.string.back)
+                            },
                             tint = InkPrimary,
                         )
                     }
+                    Image(
+                        painter = painterResource(id = R.drawable.shirpur_logo_badge),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape),
+                    )
                     Text(
                         text = stringResource(R.string.app_name),
                         style = MaterialTheme.typography.titleLarge,
@@ -469,24 +489,15 @@ fun SignInScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (selectedLoginRole == Role.CUSTOMER) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = onDemoSignInClick,
-                            enabled = !authBusy,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("demo_user_signin_button"),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.demo_user_signin_cta),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MintPrimary,
-                            )
-                        }
+                    if (requireSignIn) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.onboarding_signin_required_note),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = InkSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(18.dp))
@@ -764,7 +775,7 @@ fun SignInScreen(
                 }
             }
 
-            if (selectedLoginRole == Role.CUSTOMER) {
+            if (!requireSignIn && selectedLoginRole == Role.CUSTOMER) {
                 OutlinedButton(
                     onClick = onBrowseGuestClick,
                     shape = RoundedCornerShape(14.dp),

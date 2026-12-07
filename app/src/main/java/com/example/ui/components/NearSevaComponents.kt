@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Block
@@ -30,13 +32,15 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.FormatPaint
 import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Plumbing
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Spa
-import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WifiOff
@@ -154,6 +158,8 @@ fun categoryIcon(iconKey: String): ImageVector = when (iconKey) {
     "water_drop" -> Icons.Rounded.WaterDrop
     "spa" -> Icons.Rounded.Spa
     "security" -> Icons.Rounded.Security
+    "home" -> Icons.Rounded.Home
+    "tv" -> Icons.Rounded.Tv
     else -> Icons.Rounded.Build
 }
 
@@ -242,27 +248,17 @@ fun CompactPartnerCard(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
-                            color = SevaOrangeContainer,
+                            color = MintSoftSurface,
                             shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, MintContainer),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Star,
-                                    contentDescription = null,
-                                    tint = RatingGold,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "${String.format("%.1f", partner.ratingAvg)} (${partner.reviewCount})",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InkPrimary,
-                                )
-                            }
+                            Text(
+                                text = stringResource(R.string.pay_after_service_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = OnMintContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(3.dp))
@@ -357,15 +353,18 @@ fun PartnerProfileSheet(
     onBookClick: () -> Unit,
     onBlockPartner: (String) -> Unit,
     onReportPartner: (String) -> Unit,
+    onOpenServiceZoneInMaps: ((String) -> Unit)? = null,
 ) {
     val acceptedLabels = categories
         .filter { partner.acceptedCategories.isEmpty() || partner.acceptedCategories.contains(it.id) || partner.acceptedCategories.contains(it.slug) }
         .map { it.label(language) }
+    val isVerifiedPro = partner.verificationStatus == "approved" || partner.verificationStatus == "verified"
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .testTag("partner_profile_sheet"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -393,7 +392,7 @@ fun PartnerProfileSheet(
                             style = MaterialTheme.typography.titleLarge,
                             color = InkPrimary,
                         )
-                        if (partner.verificationStatus == "approved") {
+                        if (isVerifiedPro) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Surface(color = MintSoftSurface, shape = RoundedCornerShape(50)) {
                                 Row(
@@ -408,7 +407,7 @@ fun PartnerProfileSheet(
                         }
                     }
                     Text(
-                        text = "${String.format("%.1f", partner.ratingAvg)} ★ (${partner.reviewCount} verified reviews) • $localityName",
+                        text = "$localityName • ${partner.experienceYears} yrs experience",
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkSecondary,
                     )
@@ -417,6 +416,41 @@ fun PartnerProfileSheet(
 
             if (partner.bio.isNotBlank()) {
                 Text(text = partner.bio, style = MaterialTheme.typography.bodyMedium, color = InkPrimary)
+            }
+
+            Surface(
+                color = MintSoftSurface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MintContainer),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pay_after_service_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Payments,
+                        contentDescription = null,
+                        tint = MintPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.pay_after_service_badge),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = OnMintContainer,
+                        )
+                        Text(
+                            text = stringResource(R.string.pay_after_service_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary,
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = BorderHairline)
@@ -461,6 +495,13 @@ fun PartnerProfileSheet(
                     }
                 }
             }
+
+            ShirpurServiceZoneCard(
+                highlightedLocalityIds = partner.serviceLocalityIds.ifEmpty {
+                    listOfNotNull(partner.primaryLocalityId.takeIf { it.isNotBlank() })
+                },
+                onOpenInGoogleMaps = onOpenServiceZoneInMaps,
+            )
 
             Button(
                 onClick = onBookClick,

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">NearSeva</string>
+    <string name="app_name">Shirpur Connect</string>
 
     <!-- Environments -->
     <string name="env_banner_dev">DEVELOPMENT ENVIRONMENT • LIVE FIREBASE</string>
@@ -45,7 +45,7 @@
     <string name="other_sign_in_options">Email &amp; Password</string>
     <string name="auth_tab_existing_user">Sign In</string>
     <string name="auth_tab_new_user">New User? Register</string>
-    <string name="auth_existing_user_hint">Already have a NearSeva account? Sign in below.</string>
+    <string name="auth_existing_user_hint">Already have a Shirpur Connect account? Sign in below.</string>
     <string name="auth_new_user_hint">First time here? Fill this form to create your account.</string>
     <string name="email_label">Email address</string>
     <string name="password_label">Password (min 6 characters)</string>
@@ -53,10 +53,21 @@
     <string name="email_sign_up_button">Create customer account</string>
     <string name="email_partner_sign_up_button">Create partner account</string>
     <string name="full_name_label">Full name</string>
+    <string name="join_as_user">Join as a user</string>
+    <string name="join_as_user_subtitle">Book verified home services across Shirpur and pay after service</string>
     <string name="join_as_partner">Join as a partner</string>
-    <string name="join_as_partner_subtitle">Set your hourly rates &amp; Shirpur schedule</string>
+    <string name="join_as_partner_subtitle">Offer up to 3 home services, set your hourly rates &amp; Shirpur area</string>
     <string name="continue_browsing">Browse Shirpur services first</string>
     <string name="sign_out">Sign out</string>
+
+    <!-- First-launch Onboarding Flow -->
+    <string name="onboarding_language_title">Kindly select your language.</string>
+    <string name="onboarding_language_subtitle">Choose your preferred language for onboarding and your Shirpur Connect portal.</string>
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_role_title">How would you like to join?</string>
+    <string name="onboarding_role_subtitle">Select your account type to continue. You can sign in on the next step.</string>
+    <string name="onboarding_signin_required_note">Complete one sign-in method below to enter your portal.</string>
+    <string name="onboarding_change_role">Change role</string>
 
     <!-- MFA Challenge -->
     <string name="mfa_title">Two-step verification required</string>
@@ -70,9 +81,11 @@
     <string name="manual_locality_hint">Enter Shirpur locality or pincode (425405)</string>
     <string name="use_current_location">Use approximate location</string>
     <string name="outside_shirpur_title">Outside Shirpur coverage</string>
-    <string name="outside_shirpur_body">NearSeva currently serves Shirpur (425405), Dhule district only. Additional cities are configurable.</string>
-    <string name="search_services_hint">Search electrical, plumbing, carpentry, AC, wellness…</string>
+    <string name="outside_shirpur_body">Shirpur Connect currently serves Shirpur (425405), Dhule district only. Additional cities are configurable.</string>
+    <string name="search_services_hint">Search electrician, plumber, carpenter, AC, CCTV, TV &amp; cable…</string>
     <string name="categories_title">Home Services</string>
+    <string name="categories_view_more">View more</string>
+    <string name="categories_view_less">View less</string>
     <string name="non_medical_badge">Non-Medical Wellness Only</string>
     <string name="nearby_partners_title">Eligible partners near you</string>
     <string name="soonest_available">Soonest available</string>
@@ -84,8 +97,15 @@
     <string name="starts_at">Starts at %1$s</string>
     <string name="book_now">Book</string>
     <string name="next_slot_label">Next slot: %1$s</string>
-    <string name="rating_reviews">%1$s (%2$d)</string>
+    <string name="pay_after_service_badge">Pay after service</string>
+    <string name="pay_after_service_note">No upfront payment required. Book now and pay after your service is completed.</string>
     <string name="expansion_note">Launching in Shirpur (Dhule). Additional cities are configurable.</string>
+
+    <!-- Service Zone Map Coverage -->
+    <string name="service_zone_coverage_title">Approximate Shirpur service zone</string>
+    <string name="service_zone_coverage_subtitle">Coverage spans Karvand Naka, Nimzari Naka, Main Road, Shivaji Nagar, Patel Nagar &amp; Varvade Road (425405).</string>
+    <string name="partner_service_area_map_title">Your Shirpur service area map</string>
+    <string name="open_in_google_maps">Open in Google Maps</string>
 
     <!-- Checkout, Booking Flow, Token & Job-Start OTP -->
     <string name="book_service_title">Book %1$s</string>
@@ -93,9 +113,9 @@
     <string name="choose_slot_ist">Choose time slot (Asia/Kolkata • IST)</string>
     <string name="service_address_label">House / flat &amp; landmark in %1$s</string>
     <string name="booking_notes_label">Instructions for partner (optional)</string>
-    <string name="checkout_disclosure">NearSeva connects you with %1$s, who is the independent provider of this in-person service. Cancellation fees may apply after acceptance; disputes route to Shirpur Operations.</string>
-    <string name="checkout_live_disabled">Live payment collection is disabled until merchant verification succeeds. Booking creates an authorized pay-after-service / ledger order.</string>
-    <string name="confirm_booking_button">Confirm Booking • %1$s</string>
+    <string name="checkout_disclosure">Shirpur Connect connects you with %1$s, who is the independent provider of this in-person service. Cancellation fees may apply after acceptance; disputes route to Shirpur Operations.</string>
+    <string name="checkout_live_disabled">Pay after service: no upfront payment is required to confirm your booking.</string>
+    <string name="confirm_booking_button">Confirm Booking (Pay after service) • %1$s</string>
     <string name="booking_token_label">Booking Token: %1$s</string>
     <string name="job_otp_customer_title">In-person Job-Start OTP</string>
     <string name="job_otp_customer_hint">Verify the partner\'s name and photo first, then share this 6-digit code in person to start work.</string>
@@ -113,7 +133,7 @@
     <string name="booking_status_cancelled">Cancelled</string>
     <string name="booking_status_disputed">Disputed</string>
     <string name="cancel_booking">Cancel booking</string>
-    <string name="leave_review">Rate &amp; review</string>
+    <string name="leave_review">Feedback</string>
     <string name="raise_dispute">Report an issue / Support</string>
     <string name="booking_timeline">Live status timeline (IST)</string>
     <string name="payment_summary">Itemized price &amp; payment</string>
@@ -131,30 +151,41 @@
     <string name="partner_earnings_title">Earnings &amp; Payouts</string>
     <string name="partner_total_earned">Net earned</string>
     <string name="partner_completed_jobs">Completed jobs</string>
-    <string name="partner_onboarding_title">Partner Onboarding Checklist</string>
-    <string name="onboarding_step_profile">1. Verified phone, photo &amp; display name</string>
-    <string name="onboarding_step_services">2. Categories, experience, languages &amp; ₹/hr rates</string>
-    <string name="onboarding_step_kyc">3. Identity verification (Consent &amp; Govt ID)</string>
-    <string name="onboarding_step_bank">4. Bank payout verification (Masked)</string>
-    <string name="onboarding_step_schedule">5. Shirpur areas &amp; IST availability</string>
-    <string name="onboarding_step_review">6. Operations review &amp; approval</string>
+    <string name="partner_onboarding_title">Partner Onboarding &amp; Verification</string>
+    <string name="onboarding_step_profile">1. Full name, contact details &amp; profile photo</string>
+    <string name="onboarding_step_services">2. Up to 3 service categories &amp; ₹/hr rates</string>
+    <string name="onboarding_step_kyc">3. Identity verification (Aadhaar &amp; PAN photos)</string>
+    <string name="onboarding_step_bank">4. Bank account &amp; IFSC details</string>
+    <string name="onboarding_step_schedule">5. Shirpur service area &amp; IST availability</string>
+    <string name="onboarding_step_review">6. Admin review &amp; verification approval</string>
     <string name="id_consent_title">Identity Verification Consent</string>
-    <string name="id_consent_body">NearSeva shares only your chosen ID verification request with our authorized KYC provider to confirm identity for Shirpur partner onboarding. Full Aadhaar numbers, OTPs, and biometrics are never stored by NearSeva.</string>
+    <string name="id_consent_body">Shirpur Connect uses your submitted ID verification details solely to confirm partner identity for Shirpur onboarding. Full Aadhaar numbers, OTPs, and biometrics are never stored.</string>
     <string name="id_aadhaar_disabled">Voluntary Aadhaar route requires UIDAI authorization before activation. Use the approved alternate Government ID route below.</string>
     <string name="upload_kyc_button">Select Govt ID photo</string>
     <string name="submit_verification_button">Save &amp; Submit</string>
+
+    <!-- Partner Verification States & 3-Service Limit -->
+    <string name="verif_state_incomplete">Incomplete</string>
+    <string name="verif_state_pending_verification">Pending verification</string>
+    <string name="verif_state_changes_required">Changes required</string>
+    <string name="partner_jobs_locked_title">Partner verification required for jobs</string>
+    <string name="partner_jobs_locked_body">Your sign-in is active, so you can complete onboarding and check verification updates. Booking and job management unlock automatically once your partner profile is Verified.</string>
+    <string name="partner_resume_onboarding_cta">Resume onboarding &amp; details</string>
+    <string name="partner_services_limit_counter">%1$d / 3 services selected</string>
+    <string name="partner_services_limit_hint">Select up to 3 distinct home services from the customer catalog.</string>
+    <string name="partner_services_limit_reached">Maximum of 3 services reached. Unselect one to choose another.</string>
 
     <!-- Operations Portal -->
     <string name="ops_title">Operations</string>
     <string name="ops_scope_label">City Scope: %1$s</string>
     <string name="ops_tab_verifications">Verifications</string>
     <string name="ops_tab_bookings">Bookings</string>
-    <string name="ops_tab_disputes">Disputes &amp; Reviews</string>
+    <string name="ops_tab_disputes">Disputes &amp; Reports</string>
     <string name="ops_tab_finance">Finance</string>
     <string name="ops_tab_serviceability">Config</string>
     <string name="ops_tab_audit">Audit Log</string>
     <string name="ops_approve">Approve</string>
-    <string name="ops_reject">Reject</string>
+    <string name="ops_reject">Request changes</string>
     <string name="ops_suspend">Suspend</string>
     <string name="ops_reinstate">Reinstate</string>
     <string name="ops_resolve_dispute">Resolve dispute</string>
@@ -168,18 +199,18 @@
     <string name="delete_account_button">Submit deletion request</string>
 
     <!-- States -->
-    <string name="state_loading">Loading NearSeva data…</string>
+    <string name="state_loading">Loading Shirpur Connect data…</string>
     <string name="state_retry">Retry</string>
     <string name="state_offline_title">You appear to be offline</string>
     <string name="state_offline_body">Check your mobile data or Wi-Fi connection and try again.</string>
     <string name="state_permission_denied_title">Access restricted</string>
     <string name="state_permission_denied_body">Your current account role or verification level does not permit access to this workspace or record.</string>
     <string name="state_empty_partners_title">No approved partners listed yet in this locality</string>
-    <string name="state_empty_partners_body">This clean environment has no published partners in %1$s yet. Try another Shirpur locality or onboard as a partner.</string>
+    <string name="state_empty_partners_body">This clean environment has no published partners in %1$s yet. Try another Shirpur locality.</string>
     <string name="state_empty_bookings_title">No bookings yet</string>
     <string name="state_empty_bookings_body">When you book a local service in Shirpur, your schedule and updates will appear here.</string>
     <string name="state_empty_jobs_title">No jobs assigned yet</string>
-    <string name="state_empty_jobs_body">Complete phone, identity, bank, and Operations checks to start receiving Shirpur service requests.</string>
+    <string name="state_empty_jobs_body">Once customers book your verified services in Shirpur, incoming requests will appear here.</string>
     <string name="state_empty_ops_title">No pending items</string>
     <string name="state_empty_ops_body">Everything in your authorized city scope is up to date.</string>
     <string name="notif_permission_title">Stay updated on bookings</string>
@@ -193,24 +224,24 @@
     <string name="partner_fee_preview">Earnings preview: Gross %1$s • Commission (5%% + ₹20) -%2$s • Net %3$s</string>
     <string name="partner_deadline_label">Respond before %1$s</string>
     <string name="partner_one_off_title">One-off IST schedule overrides</string>
-    <string name="partner_service_rates_title">Your service categories &amp; ₹/hour rates</string>
+    <string name="partner_service_rates_title">Your service categories (max 3) &amp; ₹/hour rates</string>
     <string name="partner_rate_future_note">Rate edits apply to future unconfirmed quotes only.</string>
     <string name="partner_payout_history_title">Payout &amp; bank event history</string>
     <string name="partner_bank_verify_cta">Verify bank account (Hosted)</string>
     <string name="partner_bank_change_cta">Change bank account</string>
     <string name="partner_bank_paused_notice">New payouts are paused until bank reverification is confirmed.</string>
     <string name="partner_inbox_title">Partner Inbox &amp; Alerts</string>
-    <string name="partner_inbox_empty">No notifications yet. KYC decisions, job alerts, and payout events appear here.</string>
-    <string name="partner_publish_gate_title">Listing Publish Gate</string>
+    <string name="partner_inbox_empty">No notifications yet. Verification updates, job alerts, and payout events appear here.</string>
+    <string name="partner_publish_gate_title">Partner Verification Status</string>
     <string name="partner_suspended_banner">Listing suspended by Operations. Contact Shirpur Support to appeal.</string>
     <string name="kyc_data_shared_label">Data shared: Verification request ID and chosen Govt ID document via private storage.</string>
     <string name="kyc_purpose_label">Purpose: Confirm identity for Shirpur partner safety &amp; marketplace listing.</string>
     <string name="kyc_alternatives_label">Alternatives: Driving Licence, Voter ID, Passport, or PAN (Aadhaar remains disabled until UIDAI approval).</string>
-    <string name="verif_state_pending">Pending</string>
+    <string name="verif_state_pending">Pending verification</string>
     <string name="verif_state_verified">Verified</string>
-    <string name="verif_state_action_required">Action Required</string>
-    <string name="verif_state_rejected">Rejected</string>
-    <string name="verif_state_under_review">Under Review</string>
+    <string name="verif_state_action_required">Changes required</string>
+    <string name="verif_state_rejected">Changes required</string>
+    <string name="verif_state_under_review">Pending verification</string>
     <string name="resume_later_save">Save draft &amp; resume later</string>
     <string name="select_avatar_button">Upload profile photo</string>
 
@@ -226,17 +257,17 @@
     <string name="location_distance_away">%1$s • ~%2$.1f km from area center</string>
     <string name="location_fill_from_gps">Use GPS address</string>
     <string name="location_select_area_cta">Select Shirpur area</string>
-    <string name="location_emulator_gps_note">Cloud Emulator virtual GPS defaults to Mountain View, CA (37.42° N, -122.08° W). Export &amp; install the APK on your physical phone to read your real Mumbai/Shirpur GPS, or select an area manually.</string>
+    <string name="location_emulator_gps_note">Cloud Emulator virtual GPS defaults to Mountain View, CA (37.42° N, -122.08° W). Export &amp; install the APK on your physical phone to read your real Shirpur GPS, or select an area manually.</string>
     <string name="demo_user_signin_cta">Preview with Demo User (Aarav Patil)</string>
     <string name="demo_user_badge">Demo: Aarav Patil</string>
     <string name="sample_preview_badge">Sample Preview</string>
     <string name="role_choose_title">Choose how you want to continue</string>
-    <string name="role_customer_label">Customer</string>
+    <string name="role_customer_label">Join as a user</string>
     <string name="role_customer_desc">Book home services</string>
-    <string name="role_partner_label">Service Partner</string>
+    <string name="role_partner_label">Join as a partner</string>
     <string name="role_partner_desc">Accept jobs &amp; earn</string>
     <string name="uc_assurance_title">Shirpur\'s Trusted Home Pros</string>
-    <string name="uc_assurance_subtitle">30-day warranty • Verified pros • Pay after service</string>
+    <string name="uc_assurance_subtitle">Verified local pros • Transparent pricing • Pay after service</string>
     <string name="explore_services_title">Explore Home Services</string>
     <string name="select_another_area">Switch Shirpur area</string>
 </resources>

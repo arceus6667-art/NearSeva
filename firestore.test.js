@@ -534,3 +534,136 @@ test("Booking full lifecycle, query scoping, OTP, quote revision, review, and te
     })
   );
 });
+
+test("Partner service category cap allows up to 3 categories and rejects a 4th", async () => {
+  const partnerDb = testEnv.authenticatedContext(PARTNER_UID).firestore();
+  const created = pastTimestamp(10000);
+  const threeCats = [
+    "33333333-3333-4333-8333-333333333001",
+    "33333333-3333-4333-8333-333333333002",
+    "33333333-3333-4333-8333-333333333009", // TV & Cable Repair
+  ];
+  const fourCats = [
+    ...threeCats,
+    "33333333-3333-4333-8333-333333333003",
+  ];
+
+  // 4 categories in public_partners must fail
+  await assertFails(
+    partnerDb.collection("public_partners").doc(PARTNER_UID).set({
+      partnerId: PARTNER_UID,
+      displayName: "Amit TV & Electricals",
+      cityId: SHIRPUR_CITY_ID,
+      primaryLocalityId: KARVAND_ID,
+      serviceLocalityIds: [KARVAND_ID],
+      languages: ["Marathi", "Hindi"],
+      hourlyRatePaise: 29900,
+      minBillableMinutes: 60,
+      acceptedCategories: fourCats,
+      experienceYears: 4,
+      ratingAvg: 0.0,
+      reviewCount: 0,
+      availableNow: true,
+      published: false,
+      suspended: false,
+      verificationStatus: "under_review",
+      nextSlotIst: "Today 4:00 PM IST",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // 3 categories in public_partners must succeed
+  await assertSucceeds(
+    partnerDb.collection("public_partners").doc(PARTNER_UID).set({
+      partnerId: PARTNER_UID,
+      displayName: "Amit TV & Electricals",
+      cityId: SHIRPUR_CITY_ID,
+      primaryLocalityId: KARVAND_ID,
+      serviceLocalityIds: [KARVAND_ID],
+      languages: ["Marathi", "Hindi"],
+      hourlyRatePaise: 29900,
+      minBillableMinutes: 60,
+      acceptedCategories: threeCats,
+      experienceYears: 4,
+      ratingAvg: 0.0,
+      reviewCount: 0,
+      availableNow: true,
+      published: false,
+      suspended: false,
+      verificationStatus: "under_review",
+      nextSlotIst: "Today 4:00 PM IST",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // 4 categories in partner_private must fail
+  await assertFails(
+    partnerDb.collection("partner_private").doc(PARTNER_UID).set({
+      partnerId: PARTNER_UID,
+      displayName: "Amit TV & Electricals",
+      cityId: SHIRPUR_CITY_ID,
+      primaryLocalityId: KARVAND_ID,
+      serviceLocalityIds: [KARVAND_ID],
+      languages: ["Marathi", "Hindi"],
+      experienceYears: 4,
+      hourlyRatePaise: 29900,
+      minBillableMinutes: 60,
+      acceptedCategories: fourCats,
+      kycStatus: "under_review",
+      idRoute: "aadhaar_pan_kyc",
+      kycConsentAccepted: true,
+      bankStatus: "pending",
+      payoutsPaused: true,
+      maskedBankLabel: "SBI ****4821",
+      published: false,
+      suspended: false,
+      availableNow: true,
+      availabilitySlots: [],
+      oneOffSlots: [],
+      serviceRates: fourCats.map((categoryId) => ({
+        categoryId,
+        hourlyRatePaise: 29900,
+        minBillableMinutes: 60,
+      })),
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // 3 categories in partner_private must succeed
+  await assertSucceeds(
+    partnerDb.collection("partner_private").doc(PARTNER_UID).set({
+      partnerId: PARTNER_UID,
+      displayName: "Amit TV & Electricals",
+      cityId: SHIRPUR_CITY_ID,
+      primaryLocalityId: KARVAND_ID,
+      serviceLocalityIds: [KARVAND_ID],
+      languages: ["Marathi", "Hindi"],
+      experienceYears: 4,
+      hourlyRatePaise: 29900,
+      minBillableMinutes: 60,
+      acceptedCategories: threeCats,
+      kycStatus: "under_review",
+      idRoute: "aadhaar_pan_kyc",
+      kycConsentAccepted: true,
+      bankStatus: "pending",
+      payoutsPaused: true,
+      maskedBankLabel: "SBI ****4821",
+      published: false,
+      suspended: false,
+      availableNow: true,
+      availabilitySlots: [],
+      oneOffSlots: [],
+      serviceRates: threeCats.map((categoryId) => ({
+        categoryId,
+        hourlyRatePaise: 29900,
+        minBillableMinutes: 60,
+      })),
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+});
+

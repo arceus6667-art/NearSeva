@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
@@ -32,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +63,7 @@ import com.example.core.BookingStateMachine
 import com.example.core.DateTimeUtil
 import com.example.core.MoneyFormatter
 import com.example.core.PartnerCommissionCalculator
+import com.example.core.PartnerServiceCategoryValidator
 import com.example.core.PartnerVerificationState
 import com.example.data.model.ApprovedReferenceCatalog
 import com.example.data.model.Booking
@@ -74,6 +77,7 @@ import com.example.ui.components.ErrorRetryCard
 import com.example.ui.components.LoadingStateCard
 import com.example.ui.components.OfflineStateCard
 import com.example.ui.components.PermissionDeniedCard
+import com.example.ui.components.ShirpurServiceZoneCard
 import com.example.ui.components.StateIllustrationCard
 import com.example.ui.theme.BorderHairline
 import com.example.ui.theme.InkMuted
@@ -89,6 +93,8 @@ import com.example.ui.theme.SoftCanvas
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusDangerBg
 import com.example.ui.theme.StatusSuccess
+import com.example.ui.theme.StatusWarning
+import com.example.ui.theme.StatusWarningBg
 
 private enum class PartnerJobTab { ALL, INCOMING, UPCOMING, HISTORY }
 
@@ -101,6 +107,7 @@ fun PartnerJobsScreen(
     onVerifyJobOtp: (bookingId: String, otpCode: String) -> Unit,
     onShareEnRouteLocation: (bookingId: String) -> Unit,
     onProposeQuoteRevision: (bookingId: String, addedMins: Int, materialsPaise: Int, description: String) -> Unit,
+    onOpenOnboarding: () -> Unit = {},
 ) {
     var otpTargetBooking by remember { mutableStateOf<Booking?>(null) }
     var revisionTargetBooking by remember { mutableStateOf<Booking?>(null) }
@@ -126,12 +133,103 @@ fun PartnerJobsScreen(
             is UiState.PermissionDenied -> item { PermissionDeniedCard(partnerState.reason) }
             is UiState.Error -> item { ErrorRetryCard(partnerState.message, onRetry) }
             is UiState.Success -> {
-                val allJobs = partnerState.data.jobs
-                val incoming = allJobs.filter { it.status == "requested" }
-                val upcoming = allJobs.filter { it.status in setOf("accepted", "en_route", "arrived", "in_progress", "completion_requested") }
-                val history = allJobs.filter { it.status in setOf("completed", "declined", "expired", "cancelled", "disputed") }
+                val verifState = PartnerVerificationState.fromKey(partnerState.data.verification?.status)
+                val isSuspended = partnerState.data.partnerProfile?.isSuspended == true
+                val isVerified = verifState == PartnerVerificationState.VERIFIED && !isSuspended
 
-                item {
+                if (!isVerified) {
+                    val isChangesRequired = verifState == PartnerVerificationState.ACTION_REQUIRED ||
+                        verifState == PartnerVerificationState.REJECTED || isSuspended
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("partner_jobs_verification_gate"),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = PureWhite),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isChangesRequired) StatusDanger.copy(alpha = 0.4f) else StatusWarning.copy(alpha = 0.4f),
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Lock,
+                                            contentDescription = null,
+                                            tint = if (isChangesRequired) StatusDanger else StatusWarning,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.partner_jobs_locked_title),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InkPrimary,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = if (isChangesRequired) StatusDangerBg else StatusWarningBg,
+                                    shape = RoundedCornerShape(999.dp),
+                                ) {
+                                    Text(
+                                        text = localizedVerifLabel(verifState),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isChangesRequired) StatusDanger else StatusWarning,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.partner_jobs_locked_body),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = InkSecondary,
+                                )
+                                val hint = partnerState.data.verification?.nextActionHint
+                                    ?: PartnerVerificationState.nextActionDescription(verifState)
+                                Text(
+                                    text = hint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkPrimary,
+                                )
+                                if (!partnerState.data.verification?.rejectionReason.isNullOrBlank()) {
+                                    Text(
+                                        text = "Requested changes: ${partnerState.data.verification.rejectionReason}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = StatusDanger,
+                                    )
+                                }
+                                Button(
+                                    onClick = onOpenOnboarding,
+                                    colors = ButtonDefaults.buttonColors(containerColor = SevaOrange),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("partner_resume_onboarding_button"),
+                                ) {
+                                    Text(stringResource(R.string.partner_resume_onboarding_cta))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val allJobs = partnerState.data.jobs
+                    val incoming = allJobs.filter { it.status == "requested" }
+                    val upcoming = allJobs.filter { it.status in setOf("accepted", "en_route", "arrived", "in_progress", "completion_requested") }
+                    val history = allJobs.filter { it.status in setOf("completed", "declined", "expired", "cancelled", "disputed") }
+
+                    item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = selectedTab == PartnerJobTab.ALL,
@@ -314,6 +412,7 @@ fun PartnerJobsScreen(
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -415,6 +514,7 @@ fun PartnerAvailabilityScreen(
     language: AppLanguage,
     partnerState: UiState<PartnerWorkspaceSnapshot>,
     onRetry: () -> Unit,
+    onOpenServiceZoneInMaps: ((String) -> Unit)? = null,
     onSaveScheduleAndRates: (
         displayName: String,
         bio: String,
@@ -434,11 +534,15 @@ fun PartnerAvailabilityScreen(
     var overrideNote by remember { mutableStateOf("") }
     var overrideAvailable by remember { mutableStateOf(true) }
 
+    val maxServices = PartnerServiceCategoryValidator.MAX_PARTNER_SERVICE_CATEGORIES
     val dayRates = remember(snapshot?.serviceRates) {
         mutableStateMapOf<String, String>().apply {
             val saved = snapshot?.serviceRates.orEmpty()
             if (saved.isNotEmpty()) {
-                saved.filter { it.isActive }.forEach { put(it.categoryId, (it.pricePaise / 100).toString()) }
+                saved.filter { it.isActive }
+                    .distinctBy { it.categoryId }
+                    .take(maxServices)
+                    .forEach { put(it.categoryId, (it.pricePaise / 100).toString()) }
             } else {
                 val first = ApprovedReferenceCatalog.publishedCategories.first()
                 put(first.id, (first.basePricePaise / 100).toString())
@@ -487,40 +591,109 @@ fun PartnerAvailabilityScreen(
             }
         }
 
-        // Per-service hourly rates owned by Partner
+        // Visual Shirpur Service Area Coverage Map
+        ShirpurServiceZoneCard(
+            highlightedLocalityIds = profile?.serviceLocalityIds.orEmpty(),
+            title = stringResource(R.string.partner_service_area_map_title),
+            onOpenInGoogleMaps = onOpenServiceZoneInMaps,
+        )
+
+        // Per-service hourly rates owned by Partner (strict max 3 categories)
+        val limitReached = dayRates.size >= maxServices
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = PureWhite),
             border = BorderStroke(1.dp, BorderHairline),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.partner_service_rates_title), style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.partner_service_rates_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        color = if (limitReached) StatusWarningBg else MintSoftSurface,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.testTag("availability_service_count_badge"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.partner_services_limit_counter, dayRates.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (limitReached) StatusWarning else OnMintContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(
+                        if (limitReached) R.string.partner_services_limit_reached
+                        else R.string.partner_services_limit_hint,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (limitReached) StatusWarning else InkSecondary,
+                )
                 Text(stringResource(R.string.partner_rate_future_note), style = MaterialTheme.typography.labelMedium, color = InkMuted)
                 ApprovedReferenceCatalog.publishedCategories.forEach { cat ->
+                    val isSelected = dayRates.containsKey(cat.id)
+                    val canToggle = isSelected || dayRates.size < maxServices
                     val rateStr = dayRates[cat.id] ?: (cat.basePricePaise / 100).toString()
                     val ratePaise = (rateStr.toIntOrNull() ?: (cat.basePricePaise / 100)) * 100
-                    val (gross, fee, net) = BookingStateMachine.calculatePartnerFeePreview(ratePaise, 800)
+                    val perOrder = PartnerCommissionCalculator.calculatePerOrder(ratePaise)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(cat.label(language), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            OutlinedTextField(
-                                value = dayRates[cat.id] ?: rateStr,
-                                onValueChange = { dayRates[cat.id] = it.filter { c -> c.isDigit() }.take(5) },
-                                label = { Text("₹/hr") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.width(104.dp),
+                            Checkbox(
+                                checked = isSelected,
+                                enabled = canToggle,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        if (dayRates.size < maxServices) {
+                                            dayRates[cat.id] = (cat.basePricePaise / 100).toString()
+                                        }
+                                    } else if (dayRates.size > 1) {
+                                        dayRates.remove(cat.id)
+                                    }
+                                },
+                                modifier = Modifier.testTag("availability_service_checkbox_${cat.slug}"),
+                            )
+                            Text(
+                                text = cat.label(language),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (canToggle) InkPrimary else InkMuted,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isSelected) {
+                                OutlinedTextField(
+                                    value = rateStr,
+                                    onValueChange = { dayRates[cat.id] = it.filter { c -> c.isDigit() }.take(5) },
+                                    label = { Text("₹/hr") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.width(104.dp),
+                                )
+                            }
+                        }
+                        if (isSelected) {
+                            Text(
+                                text = stringResource(
+                                    R.string.partner_fee_preview,
+                                    MoneyFormatter.formatPaise(perOrder.orderAmountPaise),
+                                    MoneyFormatter.formatPaise(perOrder.totalDeductionPaise),
+                                    MoneyFormatter.formatPaise(perOrder.partnerNetPaise),
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSecondary,
                             )
                         }
-                        Text(
-                            text = "${MoneyFormatter.formatPaise(gross)}/hr • 8% fee: -${MoneyFormatter.formatPaise(fee)} • Net: ${MoneyFormatter.formatPaise(net)}/hr",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InkSecondary,
-                        )
                     }
                 }
             }

@@ -382,15 +382,17 @@ object ApprovedReferenceCatalog {
         ServiceCategory("33333333-3333-4333-8333-333333333001", "electrical", "Electrician", "इलेक्ट्रिशियन", "इलेक्ट्रीशियन", "bolt", 19900, 1, true, false, "repairs", 60, 30, listOf("Wiring inspection", "Switch repair", "Light installation"), listOf("Heavy industrial panels")),
         ServiceCategory("33333333-3333-4333-8333-333333333002", "plumbing", "Plumber", "प्लंबर", "प्लंबर", "plumbing", 24900, 2, true, false, "repairs", 60, 30, listOf("Leak fixing", "Tap installation", "Drain cleaning"), listOf("Major underground laying")),
         ServiceCategory("33333333-3333-4333-8333-333333333005", "carpentry", "Carpenter", "सुतारकाम", "बढ़ईगीरी", "carpenter", 29900, 3, true, false, "repairs", 90, 30, listOf("Furniture assembly", "Door latch repair", "Hinges fixing"), listOf("Custom heavy woodwork manufacturing")),
-        ServiceCategory("33333333-3333-4333-8333-333333333003", "ac-appliance", "AC & Appliance", "एसी आणि उपकरणे", "एसी और उपकरण", "ac_unit", 39900, 4, true, false, "appliances", 90, 45, listOf("Gas check", "Filter wash", "Cooling test"), listOf("Compressor winding rewinding")),
-        ServiceCategory("33333333-3333-4333-8333-333333333006", "ro-purifier", "RO & Water Purifier", "आरओ आणि वॉटर प्युरिफायर", "आरओ और वाटर प्यूरीफायर", "water_drop", 34900, 5, true, false, "appliances", 60, 30, listOf("TDS check", "Filter flushing", "Sanitization"), listOf("Membrane replacement cost")),
-        ServiceCategory("33333333-3333-4333-8333-333333333007", "home-cleaning", "Full Home Cleaning", "संपूर्ण घर स्वच्छता", "पूर्ण होम क्लीनिंग", "cleaning_services", 79900, 6, true, false, "cleaning", 180, 15, listOf("Floor scrubbing", "Dusting", "Bathroom deep clean"), listOf("Wall painting restoration")),
-        ServiceCategory("33333333-3333-4333-8333-333333333008", "bathroom-kitchen", "Bathroom & Kitchen", "बाथरूम व किचन स्वच्छता", "बाथरूम और किचन", "cleaning_services", 49900, 7, true, false, "cleaning", 120, 15, listOf("Tiles cleaning", "Sink sanitizing", "Chimney outer wipe"), listOf("Civil plumbing remodeling")),
-        ServiceCategory("33333333-3333-4333-8333-333333333010", "pest-control", "Pest Control", "कीटक नियंत्रण", "पेस्ट कंट्रोल", "pest_control", 69900, 8, true, false, "cleaning", 90, 60, listOf("Herbal spray", "Gel baiting", "Cockroach treatment"), listOf("Structural termite destruction")),
-        ServiceCategory("33333333-3333-4333-8333-333333333011", "painting", "Home Painting", "घर रंगकाम", "होम पेंटिंग", "format_paint", 59900, 9, true, false, "repairs", 240, 90, listOf("Surface sanding", "Primer coat", "Wall painting"), listOf("Waterproofing structural leaks")),
-        ServiceCategory("33333333-3333-4333-8333-333333333009", "beauty-wellness", "Salon & Wellness", "सलून व वेलनेस", "सैलून और वेलनेस", "spa", 49900, 10, true, isNonMedicalDisclaimer = true, serviceGroup = "salon", 60, 10, listOf("Haircut", "Facial", "Grooming"), listOf("Medical dermatology procedures")),
-        ServiceCategory("33333333-3333-4333-8333-333333333012", "salon-grooming", "Men's Grooming", "पुरुषांचे ग्रूमिंग", "मेन्स ग्रूमिंग", "content_cut", 29900, 11, true, false, "salon", 45, 10, listOf("Beard styling", "Hair styling", "Head massage"), listOf("Hair transplant")),
-        ServiceCategory("33333333-3333-4333-8333-333333333013", "cctv-smart-home", "CCTV & Smart Home", "सीसीटीव्ही व स्मार्ट होम", "सीसीटीवी और स्मार्ट होम", "security", 44900, 12, true, false, "appliances", 120, 90, listOf("Camera mounting", "DVR config", "App setup"), listOf("Fiber optic cabling")),
+        ServiceCategory("33333333-3333-4333-8333-333333333003", "ac-appliance", "AC & Appliance Repair", "एसी आणि उपकरणे दुरुस्ती", "एसी और उपकरण मरम्मत", "ac_unit", 39900, 4, true, false, "appliances", 90, 45, listOf("Gas check", "Filter wash", "Cooling test"), listOf("Compressor winding rewinding")),
+        ServiceCategory("33333333-3333-4333-8333-333333333013", "cctv-smart-home", "CCTV Installation & Repair", "सीसीटीव्ही इन्स्टॉलेशन्स", "सीसीटीवी और स्मार्ट होम", "security", 44900, 5, true, false, "appliances", 120, 90, listOf("Camera mounting", "DVR config", "App setup"), listOf("Fiber optic cabling")),
+        ServiceCategory("33333333-3333-4333-8333-333333333014", "smart-home", "Smart Home Setup", "स्मार्ट होम सेटअप", "स्मार्ट होम सेटअप", "home", 49900, 6, true, false, "appliances", 90, 30, listOf("Hub config", "Smart switch", "Voice assistant"), listOf("Structured wiring")),
+        ServiceCategory("33333333-3333-4333-8333-333333333015", "tv-cable-repair", "TV & Cable Repair", "टीव्ही व केबल रिपेअर", "टीवी और केबल रिपेयर", "tv", 29900, 7, true, false, "appliances", 60, 30, listOf("Screen tune", "Dish alignment", "Set-top box fix"), listOf("Panel replacement")),
+        ServiceCategory("33333333-3333-4333-8333-333333333006", "ro-purifier", "RO & Water Purifier", "आरओ आणि वॉटर प्युरिफायर", "आरओ और वाटर प्यूरीफायर", "water_drop", 34900, 8, true, false, "appliances", 60, 30, listOf("TDS check", "Filter flushing", "Sanitization"), listOf("Membrane replacement cost")),
+        ServiceCategory("33333333-3333-4333-8333-333333333007", "home-cleaning", "Full Home Cleaning", "संपूर्ण घर स्वच्छता", "पूर्ण होम क्लीनिंग", "cleaning_services", 79900, 9, true, false, "cleaning", 180, 15, listOf("Floor scrubbing", "Dusting", "Bathroom deep clean"), listOf("Wall painting restoration")),
+        ServiceCategory("33333333-3333-4333-8333-333333333008", "bathroom-kitchen", "Bathroom & Kitchen", "बाथरूम व किचन स्वच्छता", "बाथरूम और किचन", "cleaning_services", 49900, 10, true, false, "cleaning", 120, 15, listOf("Tiles cleaning", "Sink sanitizing", "Chimney outer wipe"), listOf("Civil plumbing remodeling")),
+        ServiceCategory("33333333-3333-4333-8333-333333333010", "pest-control", "Pest Control", "कीटक नियंत्रण", "पेस्ट कंट्रोल", "pest_control", 69900, 11, true, false, "cleaning", 90, 60, listOf("Herbal spray", "Gel baiting", "Cockroach treatment"), listOf("Structural termite destruction")),
+        ServiceCategory("33333333-3333-4333-8333-333333333011", "painting", "Home Painting", "घर रंगकाम", "होम पेंटिंग", "format_paint", 59900, 12, true, false, "repairs", 240, 90, listOf("Surface sanding", "Primer coat", "Wall painting"), listOf("Waterproofing structural leaks")),
+        ServiceCategory("33333333-3333-4333-8333-333333333009", "beauty-wellness", "Salon & Wellness", "सलून व वेलनेस", "सैलून और वेलनेस", "spa", 49900, 13, true, isNonMedicalDisclaimer = true, serviceGroup = "salon", 60, 10, listOf("Haircut", "Facial", "Grooming"), listOf("Medical dermatology procedures")),
+        ServiceCategory("33333333-3333-4333-8333-333333333012", "salon-grooming", "Men's Grooming", "पुरुषांचे ग्रूमिंग", "मेन्स ग्रूमिंग", "content_cut", 29900, 14, true, false, "salon", 45, 10, listOf("Beard styling", "Hair styling", "Head massage"), listOf("Hair transplant")),
     )
 }
 
@@ -520,12 +522,12 @@ object DemoPreviewCatalog {
         PublicPartner(
             partnerId = "demo_partner_vikram",
             displayName = "Vikram Jadhav",
-            bio = "Pest Control, Interior Painting & CCTV setup specialist for homes and shops in Shirpur.",
+            bio = "Pest Control, Interior Painting & Home Grooming specialist for homes and shops in Shirpur.",
             cityId = ApprovedReferenceCatalog.SHIRPUR_CITY_ID,
             primaryLocalityId = "22222222-2222-4222-8222-222222222005", // Patel Nagar
             serviceLocalityIds = ApprovedReferenceCatalog.shirpurLocalities.map { it.id },
-            ratingAvg = 4.8,
-            reviewCount = 63,
+            ratingAvg = 0.0,
+            reviewCount = 0,
             isAvailableNow = true,
             languages = listOf("Marathi", "Hindi"),
             hourlyRatePaise = 39900,
@@ -534,7 +536,6 @@ object DemoPreviewCatalog {
                 "33333333-3333-4333-8333-333333333010", // pest-control
                 "33333333-3333-4333-8333-333333333011", // painting
                 "33333333-3333-4333-8333-333333333012", // salon-grooming
-                "33333333-3333-4333-8333-333333333013", // cctv-smart-home
             ),
             experienceYears = 7,
             verificationStatus = "verified",
@@ -542,6 +543,31 @@ object DemoPreviewCatalog {
             approxDistanceKm = 1.6,
             completedJobsCount = 94,
             responseRatePercent = 98,
+        ),
+        PublicPartner(
+            partnerId = "demo_partner_amit",
+            displayName = "Amit Kulkarni",
+            bio = "TV & Cable Repair, DTH dish alignment, Smart Home Setup & CCTV technician covering all Shirpur localities.",
+            cityId = ApprovedReferenceCatalog.SHIRPUR_CITY_ID,
+            primaryLocalityId = "22222222-2222-4222-8222-222222222006", // Varvade Road
+            serviceLocalityIds = ApprovedReferenceCatalog.shirpurLocalities.map { it.id },
+            ratingAvg = 0.0,
+            reviewCount = 0,
+            isAvailableNow = true,
+            languages = listOf("Marathi", "Hindi", "English"),
+            hourlyRatePaise = 29900,
+            minBillableMinutes = 60,
+            acceptedCategories = listOf(
+                "33333333-3333-4333-8333-333333333015", // tv-cable-repair
+                "33333333-3333-4333-8333-333333333014", // smart-home
+                "33333333-3333-4333-8333-333333333013", // cctv-smart-home
+            ),
+            experienceYears = 6,
+            verificationStatus = "verified",
+            nextSlotIst = "Today 5:00 PM IST",
+            approxDistanceKm = 1.2,
+            completedJobsCount = 82,
+            responseRatePercent = 99,
         ),
     )
 

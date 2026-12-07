@@ -75,6 +75,7 @@ import com.example.core.AppLanguage
 import com.example.core.DateTimeUtil
 import com.example.core.MoneyFormatter
 import com.example.core.PartnerPublishGate
+import com.example.core.PartnerServiceCategoryValidator
 import com.example.core.PartnerVerificationState
 import com.example.core.SessionContext
 import com.example.core.Workspace
@@ -87,6 +88,7 @@ import com.example.ui.components.LanguageSelectorCard
 import com.example.ui.components.LoadingStateCard
 import com.example.ui.components.OfflineStateCard
 import com.example.ui.components.PermissionDeniedCard
+import com.example.ui.components.ShirpurServiceZoneCard
 import com.example.ui.components.StateIllustrationCard
 import com.example.ui.components.WorkspaceSwitcherCard
 import com.example.ui.theme.BorderHairline
@@ -220,6 +222,7 @@ fun PartnerProfileScreen(
     uploadedPanPath: String? = null,
     onUploadAadhaarUri: (Uri) -> Unit = onUploadKycUri,
     onUploadPanUri: (Uri) -> Unit = onUploadKycUri,
+    onOpenServiceZoneInMaps: ((String) -> Unit)? = null,
     onSubmitExtendedRegistration: (
         legalFullName: String,
         dateOfBirth: String,
@@ -235,7 +238,8 @@ fun PartnerProfileScreen(
         bankAccountNumber: String,
         ifscCode: String,
         hourlyRatePaise: Int,
-    ) -> Unit = { legalName, _, _, bio, submitForReview, primaryLocId, localityIds, expYears, languages, rates, _, _, _, _ ->
+        contactPhone: String,
+    ) -> Unit = { legalName, _, _, bio, submitForReview, primaryLocId, localityIds, expYears, languages, rates, _, _, _, _, _ ->
         onSubmitOnboarding(legalName, bio, submitForReview, primaryLocId, localityIds, expYears, languages, rates)
     },
 ) {
@@ -263,6 +267,9 @@ fun PartnerProfileScreen(
 
     var displayName by remember(profile?.legalFullName, profile?.displayName) {
         mutableStateOf(profile?.legalFullName?.ifBlank { profile.displayName }.orEmpty())
+    }
+    var contactPhone by remember(session.phone) {
+        mutableStateOf(session.phone?.filter { it.isDigit() }?.takeLast(10).orEmpty())
     }
     var dateOfBirth by remember(profile?.dateOfBirth) { mutableStateOf(profile?.dateOfBirth.orEmpty()) }
     var expertiseField by remember(profile?.expertiseField) { mutableStateOf(profile?.expertiseField.orEmpty()) }
@@ -301,7 +308,10 @@ fun PartnerProfileScreen(
         mutableStateMapOf<String, String>().apply {
             val saved = snapshot?.serviceRates.orEmpty()
             if (saved.isNotEmpty()) {
-                saved.filter { it.isActive }.forEach { put(it.categoryId, (it.pricePaise / 100).toString()) }
+                saved.filter { it.isActive }
+                    .distinctBy { it.categoryId }
+                    .take(PartnerServiceCategoryValidator.MAX_PARTNER_SERVICE_CATEGORIES)
+                    .forEach { put(it.categoryId, (it.pricePaise / 100).toString()) }
             } else {
                 val firstCat = ApprovedReferenceCatalog.publishedCategories.first()
                 put(firstCat.id, (firstCat.basePricePaise / 100).toString())
@@ -413,20 +423,50 @@ fun PartnerProfileScreen(
                     }
                 }
 
-                // Publish Gate & Next Action Card
+                // Publish Gate & Next Action Card (4 clear states: Incomplete, Pending verification, Verified, Changes required)
+                val statusBgColor = when (idState) {
+                    PartnerVerificationState.VERIFIED -> MintSoftSurface
+                    PartnerVerificationState.ACTION_REQUIRED, PartnerVerificationState.REJECTED -> StatusDangerBg
+                    else -> StatusWarningBg
+                }
+                val statusAccentColor = when (idState) {
+                    PartnerVerificationState.VERIFIED -> OnMintContainer
+                    PartnerVerificationState.ACTION_REQUIRED, PartnerVerificationState.REJECTED -> StatusDanger
+                    else -> StatusWarning
+                }
                 Surface(
-                    color = if (publishGate.canPublish) MintSoftSurface else StatusWarningBg,
+                    color = statusBgColor,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().testTag("publish_gate_card"),
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.partner_publish_gate_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = InkPrimary,
+                            )
+                            Surface(
+                                color = PureWhite,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, statusAccentColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.testTag("partner_verification_status_pill"),
+                            ) {
+                                Text(
+                                    text = localizedVerifLabel(idState),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusAccentColor,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
                         Text(
-                            text = "${stringResource(R.string.partner_publish_gate_title)}: ${if (publishGate.canPublish) "LIVE" else "NOT PUBLISHED"}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (publishGate.canPublish) OnMintContainer else StatusWarning,
-                        )
-                        Text(
-                            text = "ID: ${localizedVerifLabel(idState)} • Bank: ${localizedVerifLabel(bankState)}",
+                            text = "Identity: ${localizedVerifLabel(idState)} • Bank: ${localizedVerifLabel(bankState)}",
                             style = MaterialTheme.typography.labelMedium,
                             color = InkPrimary,
                         )
@@ -437,7 +477,7 @@ fun PartnerProfileScreen(
                         )
                         if (!verification?.rejectionReason.isNullOrBlank()) {
                             Text(
-                                text = "Reason: ${verification.rejectionReason}",
+                                text = "Requested changes: ${verification.rejectionReason}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = StatusDanger,
                             )
@@ -474,6 +514,18 @@ fun PartnerProfileScreen(
                     label = { Text("Full Name (as per Government ID)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = contactPhone,
+                    onValueChange = { contactPhone = it.filter { c -> c.isDigit() }.take(10) },
+                    label = { Text("Contact Mobile Number (+91)") },
+                    placeholder = { Text("9876543210") },
+                    supportingText = if (!session.email.isNullOrBlank()) {
+                        { Text("Signed-in email: ${session.email}") }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("partner_profile_contact_phone_input"),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -533,7 +585,7 @@ fun PartnerProfileScreen(
                     }
                 }
 
-                // Step 2: Shirpur Service Areas
+                // Step 2: Shirpur Service Areas + Map Coverage Preview
                 Text("Shirpur service localities", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ApprovedReferenceCatalog.shirpurLocalities.forEach { loc ->
@@ -550,11 +602,51 @@ fun PartnerProfileScreen(
                         )
                     }
                 }
+                ShirpurServiceZoneCard(
+                    highlightedLocalityIds = selectedLocalityIds.value.toList(),
+                    title = stringResource(R.string.partner_service_area_map_title),
+                    onOpenInGoogleMaps = onOpenServiceZoneInMaps,
+                )
 
-                // Step 3: Per-Service Categories & Rates
-                Text(stringResource(R.string.partner_service_rates_title), style = MaterialTheme.typography.titleSmall)
+                // Step 3: Per-Service Categories & Rates (Strict max 3 distinct services)
+                val maxServices = PartnerServiceCategoryValidator.MAX_PARTNER_SERVICE_CATEGORIES
+                val limitReached = selectedCategoryRates.size >= maxServices
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.partner_service_rates_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        color = if (limitReached) StatusWarningBg else MintSoftSurface,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.testTag("partner_profile_service_count_badge"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.partner_services_limit_counter, selectedCategoryRates.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (limitReached) StatusWarning else OnMintContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(
+                        if (limitReached) R.string.partner_services_limit_reached
+                        else R.string.partner_services_limit_hint,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (limitReached) StatusWarning else InkSecondary,
+                    modifier = Modifier.testTag("partner_profile_service_limit_note"),
+                )
                 ApprovedReferenceCatalog.publishedCategories.forEach { cat ->
                     val enabled = selectedCategoryRates.containsKey(cat.id)
+                    val canToggle = enabled || selectedCategoryRates.size < maxServices
                     val rateStr = selectedCategoryRates[cat.id] ?: customHourlyRateText.ifBlank { (cat.basePricePaise / 100).toString() }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -563,12 +655,24 @@ fun PartnerProfileScreen(
                     ) {
                         Checkbox(
                             checked = enabled,
+                            enabled = canToggle,
                             onCheckedChange = { checked ->
-                                if (checked) selectedCategoryRates[cat.id] = rateStr
-                                else if (selectedCategoryRates.size > 1) selectedCategoryRates.remove(cat.id)
+                                if (checked) {
+                                    if (selectedCategoryRates.size < maxServices) {
+                                        selectedCategoryRates[cat.id] = rateStr
+                                    }
+                                } else if (selectedCategoryRates.size > 1) {
+                                    selectedCategoryRates.remove(cat.id)
+                                }
                             },
+                            modifier = Modifier.testTag("partner_service_checkbox_${cat.slug}"),
                         )
-                        Text(text = cat.label(language), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = cat.label(language),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (canToggle) InkPrimary else InkMuted,
+                        )
                         if (enabled) {
                             OutlinedTextField(
                                 value = rateStr,
@@ -728,11 +832,12 @@ fun PartnerProfileScreen(
                                 selectedLocalityIds.value.toList(),
                                 experienceYearsText.toIntOrNull() ?: 2,
                                 selectedLanguages.value.toList(),
-                                buildRateInputs(),
+                                buildRateInputs().take(PartnerServiceCategoryValidator.MAX_PARTNER_SERVICE_CATEGORIES),
                                 bankName.trim(),
                                 bankAccountNumber.trim(),
                                 ifscCode.trim(),
                                 resolvedHourlyPaise,
+                                contactPhone.trim(),
                             )
                         },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("save_draft_button"),
@@ -740,7 +845,7 @@ fun PartnerProfileScreen(
                         Text(stringResource(R.string.resume_later_save), maxLines = 2)
                     }
                     Button(
-                        enabled = consentChecked,
+                        enabled = consentChecked && selectedCategoryRates.size in 1..PartnerServiceCategoryValidator.MAX_PARTNER_SERVICE_CATEGORIES,
                         onClick = {
                             onSubmitKycConsent(true)
                             onSubmitExtendedRegistration(
@@ -753,11 +858,12 @@ fun PartnerProfileScreen(
                                 selectedLocalityIds.value.toList(),
                                 experienceYearsText.toIntOrNull() ?: 2,
                                 selectedLanguages.value.toList(),
-                                buildRateInputs(),
+                                buildRateInputs().take(PartnerServiceCategoryValidator.MAX_PARTNER_SERVICE_CATEGORIES),
                                 bankName.trim(),
                                 bankAccountNumber.trim(),
                                 ifscCode.trim(),
                                 resolvedHourlyPaise,
+                                contactPhone.trim(),
                             )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = SevaOrange),
@@ -840,6 +946,9 @@ fun PartnerProfileScreen(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PartnerOnboardingSheet(
+    language: AppLanguage = AppLanguage.ENGLISH,
+    initialEmail: String? = null,
+    initialPhone: String? = null,
     uploadedKycPath: String?,
     uploadedAadhaarPath: String? = null,
     uploadedPanPath: String? = null,
@@ -848,12 +957,15 @@ fun PartnerOnboardingSheet(
     onUploadAadhaarUri: (Uri) -> Unit = onUploadKycUri,
     onUploadPanUri: (Uri) -> Unit = onUploadKycUri,
     onSubmitKycConsent: (Boolean) -> Unit,
+    onOpenServiceZoneInMaps: ((String) -> Unit)? = null,
     onSubmitOnboarding: (
         legalFullName: String,
+        contactPhone: String,
         dateOfBirth: String,
         expertiseField: String,
         hourlyRatePaise: Int,
         selectedCategoryIds: List<String>,
+        serviceLocalityIds: List<String>,
         bankName: String,
         bankAccountNumber: String,
         ifscCode: String,
@@ -861,6 +973,9 @@ fun PartnerOnboardingSheet(
     ) -> Unit,
 ) {
     var legalFullName by remember { mutableStateOf("") }
+    var contactPhone by remember(initialPhone) {
+        mutableStateOf(initialPhone?.filter { it.isDigit() }?.takeLast(10).orEmpty())
+    }
     var dateOfBirth by remember { mutableStateOf("") }
     var expertiseField by remember { mutableStateOf("") }
     var hourlyRateText by remember { mutableStateOf("299") }
@@ -869,6 +984,9 @@ fun PartnerOnboardingSheet(
     var ifscCode by remember { mutableStateOf("") }
     val selectedCategories = remember {
         mutableStateOf(setOf(ApprovedReferenceCatalog.publishedCategories.first().id))
+    }
+    val selectedLocalityIds = remember {
+        mutableStateOf(setOf(ApprovedReferenceCatalog.shirpurLocalities.first().id))
     }
     var consentChecked by remember { mutableStateOf(false) }
 
@@ -882,13 +1000,16 @@ fun PartnerOnboardingSheet(
 
     val hasAadhaar = uploadedAadhaarPath != null || uploadedKycPath != null
     val hasPan = uploadedPanPath != null
+    val maxServices = PartnerServiceCategoryValidator.MAX_PARTNER_SERVICE_CATEGORIES
+    val limitReached = selectedCategories.value.size >= maxServices
     val parsedRatePaise = ((hourlyRateText.toIntOrNull() ?: 299).coerceAtLeast(100)) * 100
     val isBankValid = bankName.trim().length >= 2 &&
         bankAccountNumber.filter { it.isDigit() }.length >= 8 &&
         ifscCode.trim().length >= 8
     val isReadyForSubmit = legalFullName.trim().length >= 3 &&
         dateOfBirth.trim().length >= 6 &&
-        (expertiseField.trim().isNotBlank() || selectedCategories.value.isNotEmpty()) &&
+        selectedCategories.value.size in 1..maxServices &&
+        selectedLocalityIds.value.isNotEmpty() &&
         hasAadhaar &&
         hasPan &&
         isBankValid &&
@@ -931,14 +1052,26 @@ fun PartnerOnboardingSheet(
                 }
             }
 
-            // Section 1: Legal Identity & DOB
-            Text("1. Identity as per Government ID", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+            // Section 1: Legal Identity, Contact Details & DOB
+            Text("1. Full Name, Contact Details & DOB", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
             OutlinedTextField(
                 value = legalFullName,
                 onValueChange = { legalFullName = it },
                 label = { Text("Full Name (according to Govt ID)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("partner_legal_name_input"),
+            )
+            OutlinedTextField(
+                value = contactPhone,
+                onValueChange = { contactPhone = it.filter { c -> c.isDigit() }.take(10) },
+                label = { Text("Contact Mobile Number (+91)") },
+                placeholder = { Text("9876543210") },
+                supportingText = if (!initialEmail.isNullOrBlank()) {
+                    { Text("Account email: $initialEmail") }
+                } else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("partner_contact_phone_input"),
             )
             OutlinedTextField(
                 value = dateOfBirth,
@@ -949,26 +1082,83 @@ fun PartnerOnboardingSheet(
                 modifier = Modifier.fillMaxWidth().testTag("partner_dob_input"),
             )
 
-            // Section 2: Expertise & Custom Hourly Rate
-            Text("2. Expertise & Hourly Rate", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+            // Section 2: Shirpur Service Area + Coverage Map
+            Text("2. Shirpur Service Area", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ApprovedReferenceCatalog.shirpurLocalities.forEach { loc ->
+                    val chosen = selectedLocalityIds.value.contains(loc.id)
+                    FilterChip(
+                        selected = chosen,
+                        onClick = {
+                            val next = selectedLocalityIds.value.toMutableSet()
+                            if (chosen && next.size > 1) next.remove(loc.id) else next.add(loc.id)
+                            selectedLocalityIds.value = next
+                        },
+                        label = { Text(loc.label(language)) },
+                    )
+                }
+            }
+            ShirpurServiceZoneCard(
+                highlightedLocalityIds = selectedLocalityIds.value.toList(),
+                title = stringResource(R.string.partner_service_area_map_title),
+                onOpenInGoogleMaps = onOpenServiceZoneInMaps,
+            )
+
+            // Section 3: Expertise, Up to 3 Service Categories & Custom Hourly Rate
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("3. Services & Hourly Rate", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+                Surface(
+                    color = if (limitReached) StatusWarningBg else MintSoftSurface,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.testTag("sheet_service_count_badge"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.partner_services_limit_counter, selectedCategories.value.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (limitReached) StatusWarning else OnMintContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(
+                    if (limitReached) R.string.partner_services_limit_reached
+                    else R.string.partner_services_limit_hint,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (limitReached) StatusWarning else InkSecondary,
+                modifier = Modifier.testTag("sheet_service_limit_note"),
+            )
             OutlinedTextField(
                 value = expertiseField,
                 onValueChange = { expertiseField = it },
-                label = { Text("Expertise in the field (e.g. AC & Wiring)") },
+                label = { Text("Expertise in the field (e.g. AC & TV Repair)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("partner_expertise_input"),
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ApprovedReferenceCatalog.publishedCategories.take(8).forEach { cat ->
+                ApprovedReferenceCatalog.publishedCategories.forEach { cat ->
                     val chosen = selectedCategories.value.contains(cat.id)
+                    val canSelect = chosen || selectedCategories.value.size < maxServices
                     FilterChip(
                         selected = chosen,
+                        enabled = canSelect,
                         onClick = {
                             val next = selectedCategories.value.toMutableSet()
-                            if (chosen && next.size > 1) next.remove(cat.id) else next.add(cat.id)
+                            if (chosen) {
+                                if (next.size > 1) next.remove(cat.id)
+                            } else if (next.size < maxServices) {
+                                next.add(cat.id)
+                            }
                             selectedCategories.value = next
                         },
-                        label = { Text(cat.nameEn) },
+                        label = { Text(cat.label(language)) },
+                        modifier = Modifier.testTag("sheet_service_chip_${cat.slug}"),
                     )
                 }
             }
@@ -981,8 +1171,8 @@ fun PartnerOnboardingSheet(
                 modifier = Modifier.fillMaxWidth().testTag("partner_hourly_rate_input"),
             )
 
-            // Section 3: Aadhaar Card Photo + PAN Card Photo
-            Text("3. Aadhaar & PAN Card Photos", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+            // Section 4: Aadhaar Card Photo + PAN Card Photo
+            Text("4. Aadhaar & PAN Card Photos", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = { aadhaarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -1002,8 +1192,8 @@ fun PartnerOnboardingSheet(
                 }
             }
 
-            // Section 4: Bank Account, Bank Name, IFSC Code
-            Text("4. Bank Account Details", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+            // Section 5: Bank Account, Bank Name, IFSC Code
+            Text("5. Bank Account Details", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
             OutlinedTextField(
                 value = bankName,
                 onValueChange = { bankName = it },
@@ -1057,10 +1247,12 @@ fun PartnerOnboardingSheet(
                     onClick = {
                         onSubmitOnboarding(
                             legalFullName.trim().ifBlank { "Shirpur Partner" },
+                            contactPhone.trim(),
                             dateOfBirth.trim(),
                             expertiseField.trim(),
                             parsedRatePaise,
-                            selectedCategories.value.toList(),
+                            selectedCategories.value.take(maxServices),
+                            selectedLocalityIds.value.toList(),
                             bankName.trim(),
                             bankAccountNumber.trim(),
                             ifscCode.trim(),
@@ -1076,10 +1268,12 @@ fun PartnerOnboardingSheet(
                         onSubmitKycConsent(true)
                         onSubmitOnboarding(
                             legalFullName.trim(),
+                            contactPhone.trim(),
                             dateOfBirth.trim(),
                             expertiseField.trim(),
                             parsedRatePaise,
-                            selectedCategories.value.toList(),
+                            selectedCategories.value.take(maxServices),
+                            selectedLocalityIds.value.toList(),
                             bankName.trim(),
                             bankAccountNumber.trim(),
                             ifscCode.trim(),
@@ -1100,12 +1294,12 @@ fun PartnerOnboardingSheet(
 
 @Composable
 internal fun localizedVerifLabel(state: PartnerVerificationState): String = when (state) {
-    PartnerVerificationState.PENDING -> stringResource(R.string.verif_state_pending)
+    PartnerVerificationState.DRAFT -> stringResource(R.string.verif_state_incomplete)
+    PartnerVerificationState.PENDING,
+    PartnerVerificationState.UNDER_REVIEW -> stringResource(R.string.verif_state_pending_verification)
     PartnerVerificationState.VERIFIED -> stringResource(R.string.verif_state_verified)
-    PartnerVerificationState.ACTION_REQUIRED -> stringResource(R.string.verif_state_action_required)
-    PartnerVerificationState.REJECTED -> stringResource(R.string.verif_state_rejected)
-    PartnerVerificationState.UNDER_REVIEW -> stringResource(R.string.verif_state_under_review)
-    PartnerVerificationState.DRAFT -> stringResource(R.string.verif_state_pending)
+    PartnerVerificationState.ACTION_REQUIRED,
+    PartnerVerificationState.REJECTED -> stringResource(R.string.verif_state_changes_required)
 }
 
 @Composable

@@ -818,3 +818,28 @@ object ModerationAndComplianceEngine {
             .replace(Regex("\\b\\d{6}\\b"), "[REDACTED-OTP]")
     }
 }
+
+sealed class PartnerServiceValidationResult {
+    data class Valid(val distinctCategoryIds: List<String>) : PartnerServiceValidationResult()
+    data class Invalid(val reason: String) : PartnerServiceValidationResult()
+}
+
+object PartnerServiceCategoryValidator {
+    const val MAX_PARTNER_SERVICE_CATEGORIES = 3
+
+    fun validate(categoryIds: List<String>): PartnerServiceValidationResult {
+        val cleaned = categoryIds
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (cleaned.isEmpty()) {
+            return PartnerServiceValidationResult.Invalid("Select at least 1 home service category.")
+        }
+        if (cleaned.size > MAX_PARTNER_SERVICE_CATEGORIES) {
+            return PartnerServiceValidationResult.Invalid(
+                "You can select up to $MAX_PARTNER_SERVICE_CATEGORIES distinct home service categories.",
+            )
+        }
+        return PartnerServiceValidationResult.Valid(cleaned)
+    }
+}

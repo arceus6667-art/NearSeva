@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.core.AccessGuard
@@ -253,6 +254,23 @@ class NearSevaRepository(
         }
     }
 
+    private fun shouldBypassPlayIntegrity(): Boolean {
+        val isEmulator = Build.FINGERPRINT.startsWith("generic") ||
+            Build.FINGERPRINT.startsWith("unknown") ||
+            Build.MODEL.contains("google_sdk", ignoreCase = true) ||
+            Build.MODEL.contains("Emulator", ignoreCase = true) ||
+            Build.MODEL.contains("Android SDK built for", ignoreCase = true) ||
+            Build.MANUFACTURER.contains("Genymotion", ignoreCase = true) ||
+            Build.PRODUCT.contains("sdk", ignoreCase = true) ||
+            Build.PRODUCT.contains("emulator", ignoreCase = true) ||
+            Build.HARDWARE.contains("goldfish", ignoreCase = true) ||
+            Build.HARDWARE.contains("ranchu", ignoreCase = true)
+        val hasPlayStore = runCatching {
+            context.packageManager.getPackageInfo("com.android.vending", 0)
+        }.isSuccess
+        return isEmulator || !hasPlayStore
+    }
+
     suspend fun sendMobileOtp(
         phoneDigits10: String,
         activity: Activity? = null,
@@ -266,6 +284,9 @@ class NearSevaRepository(
             return PhoneOtpStartResult.Failed("Phone verification requires an active screen context. Please retry or use Continue with Google.")
         }
         val phoneE164 = "+91$clean10"
+        if (shouldBypassPlayIntegrity()) {
+            runCatching { auth.firebaseAuthSettings.forceRecaptchaFlowForTesting(true) }
+        }
         val callbackResult = withTimeoutOrNull(25_000L) {
             suspendCancellableCoroutine<InternalPhoneCallback> { cont ->
                 val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
@@ -284,15 +305,19 @@ class NearSevaRepository(
                         if (cont.isActive) cont.resume(InternalPhoneCallback.CodeSent(verificationId, token))
                     }
                 }
-                val builder = PhoneAuthOptions.newBuilder(auth)
-                    .setPhoneNumber(phoneE164)
-                    .setTimeout(60L, TimeUnit.SECONDS)
-                    .setActivity(activity)
-                    .setCallbacks(callbacks)
-                if (resend && pendingResendToken != null) {
-                    builder.setForceResendingToken(pendingResendToken!!)
+                try {
+                    val builder = PhoneAuthOptions.newBuilder(auth)
+                        .setPhoneNumber(phoneE164)
+                        .setTimeout(60L, TimeUnit.SECONDS)
+                        .setActivity(activity)
+                        .setCallbacks(callbacks)
+                    if (resend && pendingResendToken != null) {
+                        builder.setForceResendingToken(pendingResendToken!!)
+                    }
+                    PhoneAuthProvider.verifyPhoneNumber(builder.build())
+                } catch (e: Exception) {
+                    if (cont.isActive) cont.resume(InternalPhoneCallback.Failed(mapPhoneAuthError(e)))
                 }
-                PhoneAuthProvider.verifyPhoneNumber(builder.build())
             }
         } ?: return PhoneOtpStartResult.Failed("Timed out waiting for Firebase Phone OTP service. Check internet or use Continue with Google.")
 
@@ -343,6 +368,15 @@ class NearSevaRepository(
                 msg.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) ||
                 msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ->
                 "Firebase Phone Auth is not enabled in Firebase Console yet. Enable Phone under Authentication -> Sign-in method, or use Continue with Google."
+            code == "ERROR_APP_NOT_AUTHORIZED" ||
+                code == "ERROR_MISSING_CLIENT_IDENTIFIER" ||
+                msg.contains("Integrity API error", ignoreCase = true) ||
+                msg.contains("CANNOT_BIND_TO_SERVICE", ignoreCase = true) ||
+                msg.contains("Recaptcha", ignoreCase = true) ||
+                msg.contains("reCAPTCHA", ignoreCase = true) ||
+                msg.contains("MISSING_CLIENT_IDENTIFIER", ignoreCase = true) ||
+                msg.contains("Play Integrity", ignoreCase = true) ->
+                "Phone OTP verification could not bind to Play Store Integrity or reCAPTCHA on this device/emulator. Please use Continue with Google, or test Phone OTP on a physical phone with Google Play Store."
             code == "ERROR_INVALID_VERIFICATION_CODE" ->
                 "Incorrect 6-digit OTP code. Please check the SMS and try again."
             code == "ERROR_SESSION_EXPIRED" ->
@@ -355,20 +389,49 @@ class NearSevaRepository(
         }
     }
 
+    private fun mapEmailAuthError(e: Exception, isSignUp: Boolean): String {
+        val code = (e as? FirebaseAuthException)?.errorCode
+        val msg = e.localizedMessage ?: e.message.orEmpty()
+        return when {
+            code == "ERROR_OPERATION_NOT_ALLOWED" ||
+                msg.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) ||
+                msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ->
+                "Email/Password sign-in is not enabled in Firebase Console yet. Use Continue with Google."
+            msg.contains("Integrity API error", ignoreCase = true) ||
+                msg.contains("CANNOT_BIND_TO_SERVICE", ignoreCase = true) ||
+                msg.contains("Recaptcha", ignoreCase = true) ||
+                msg.contains("reCAPTCHA", ignoreCase = true) ->
+                "Email verification requires reCAPTCHA/Play Integrity configuration in Firebase Console. Please use Continue with Google."
+            code == "ERROR_INVALID_EMAIL" ->
+                "Please enter a valid email address."
+            code == "ERROR_WRONG_PASSWORD" || code == "ERROR_INVALID_CREDENTIAL" ->
+                "Incorrect email or password. Please check your credentials and try again."
+            code == "ERROR_USER_NOT_FOUND" ->
+                "No account found for this email. Create a new account or try Continue with Google."
+            code == "ERROR_EMAIL_ALREADY_IN_USE" ->
+                "An account already exists with this email. Switch to Sign in instead."
+            code == "ERROR_WEAK_PASSWORD" ->
+                "Password is too weak. Please choose at least 6 characters."
+            code == "ERROR_USER_DISABLED" ->
+                "This account has been disabled. Contact Shirpur Connect support."
+            code == "ERROR_TOO_MANY_REQUESTS" ->
+                "Too many failed attempts. Wait a moment and try again, or use Continue with Google."
+            code == "ERROR_USER_TOKEN_EXPIRED" || code == "ERROR_INVALID_USER_TOKEN" ->
+                "Your sign-in session expired. Please sign in again."
+            else -> msg.ifBlank {
+                if (isSignUp) "Account creation failed. Please try again."
+                else "Sign in failed. Please check your credentials and try again."
+            }
+        }
+    }
+
     suspend fun signInEmailPassword(email: String, password: String): RemoteResult<SessionContext> {
         return try {
             val result = auth.signInWithEmailAndPassword(email.trim(), password).await()
-            val user = result.user ?: return RemoteResult.Failure(401, "Sign in failed")
+            val user = result.user ?: return RemoteResult.Failure(401, "Sign in failed. Please try again.")
             RemoteResult.Ok(resolveFirebaseUserSession(user))
         } catch (e: Exception) {
-            val msg = e.localizedMessage.orEmpty()
-            if (msg.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) ||
-                msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true)
-            ) {
-                RemoteResult.Failure(400, "Email/Password sign-in is not enabled in Firebase Console yet. Use Continue with Google.")
-            } else {
-                e.toRemoteError(OperationType.CREATE, "auth/signin")
-            }
+            RemoteResult.Failure(400, mapEmailAuthError(e, isSignUp = false))
         }
     }
 
@@ -378,18 +441,11 @@ class NearSevaRepository(
         }
         return try {
             val result = auth.createUserWithEmailAndPassword(email.trim(), password).await()
-            val user = result.user ?: return RemoteResult.Failure(401, "Sign up failed")
+            val user = result.user ?: return RemoteResult.Failure(401, "Sign up failed. Please try again.")
             ensureUserDocument(user, overrideDisplayName = fullName.trim())
             RemoteResult.Ok(resolveFirebaseUserSession(user))
         } catch (e: Exception) {
-            val msg = e.localizedMessage.orEmpty()
-            if (msg.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) ||
-                msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true)
-            ) {
-                RemoteResult.Failure(400, "Email/Password signup is not enabled in Firebase Console yet. Use Continue with Google.")
-            } else {
-                e.toRemoteError(OperationType.CREATE, "auth/signup")
-            }
+            RemoteResult.Failure(400, mapEmailAuthError(e, isSignUp = true))
         }
     }
 
@@ -908,6 +964,7 @@ class NearSevaRepository(
         bankAccountNumber: String = "",
         ifscCode: String = "",
         customHourlyRatePaise: Int? = null,
+        contactPhone: String = "",
     ): RemoteResult<SessionContext> {
         val user = auth.currentUser ?: return RemoteResult.Forbidden("Sign in required")
         val uid = user.uid
@@ -953,7 +1010,7 @@ class NearSevaRepository(
             }
 
             val existingRates = existing?.get("serviceRates") as? List<*>
-            val effectiveRates = if (serviceRates.isNotEmpty()) {
+            val rawEffectiveRates = if (serviceRates.isNotEmpty()) {
                 serviceRates
             } else if (!existingRates.isNullOrEmpty()) {
                 existingRates.mapNotNull { raw ->
@@ -968,6 +1025,14 @@ class NearSevaRepository(
             } else {
                 emptyList()
             }
+            val effectiveRates = rawEffectiveRates.distinctBy { it.categoryId }
+            val validation = com.example.core.PartnerServiceCategoryValidator.validate(
+                effectiveRates.map { it.categoryId },
+            )
+            if (validation is com.example.core.PartnerServiceValidationResult.Invalid) {
+                return RemoteResult.Failure(400, validation.reason)
+            }
+            val categories = (validation as com.example.core.PartnerServiceValidationResult.Valid).distinctCategoryIds
 
             val primaryRate = (customHourlyRatePaise
                 ?: effectiveRates.firstOrNull()?.hourlyRatePaise
@@ -976,7 +1041,6 @@ class NearSevaRepository(
             val minBill = (effectiveRates.firstOrNull()?.minBillableMinutes
                 ?: (existing?.getLong("minBillableMinutes")?.toInt())
                 ?: 60).coerceIn(30, 480)
-            val categories = effectiveRates.map { it.categoryId }.distinct()
             val formattedRates = effectiveRates.map {
                 mapOf(
                     "categoryId" to it.categoryId,
@@ -1105,6 +1169,20 @@ class NearSevaRepository(
                     put("updatedAt", FieldValue.serverTimestamp())
                 }
                 runCatching { publicRef.update(publicUpdates).await() }
+            }
+
+            val cleanedPhone = contactPhone.filter { it.isDigit() }
+            if (cleanedPhone.length >= 10) {
+                val formattedPhone = "+91${cleanedPhone.takeLast(10)}"
+                runCatching {
+                    db.collection("users").document(uid).update(
+                        mapOf(
+                            "displayName" to resolvedDisplayName,
+                            "phone" to formattedPhone,
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    ).await()
+                }
             }
 
             RemoteResult.Ok(resolveFirebaseUserSession(user))
